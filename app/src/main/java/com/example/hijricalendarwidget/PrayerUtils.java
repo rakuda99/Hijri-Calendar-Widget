@@ -116,21 +116,6 @@ public class PrayerUtils {
     public static void fetchPrayerTimes(Context context, double lat, double lon, PrayerCallback callback) {
         new Thread(() -> {
             try {
-                SharedPreferences prefs = context.getSharedPreferences("HijriWidgetPrefs", Context.MODE_PRIVATE);
-                int methodIdx = prefs.getInt("prayer_calc_method", 0);
-                int asrIdx = prefs.getInt("prayer_asr_juristic", 0);
-
-                PrayerService.CalcMethod method = PrayerService.INSTANCE.fromLegacyIndex(methodIdx);
-                com.batoulapps.adhan2.Madhab madhab =
-                        (asrIdx == 1)
-                                ? com.batoulapps.adhan2.Madhab.HANAFI
-                                : com.batoulapps.adhan2.Madhab.SHAFI;
-
-                Calendar cal = Calendar.getInstance();
-                int year = cal.get(Calendar.YEAR);
-                int month = cal.get(Calendar.MONTH) + 1;
-                int day = cal.get(Calendar.DAY_OF_MONTH);
-
                 PrayerService.PrayerTimesResult result = calculateToday(context, lat, lon);
                 JSONObject timings = buildTimingsJson(result);
 
@@ -254,15 +239,15 @@ public class PrayerUtils {
             pObj.put("name_ja", jaNames[i]);
             pObj.put("name_zh", zhNames[i]);
 
-            pObj.put("time_ar", formatTime(cleanTime, "ar", digitStyle));
-            pObj.put("time_en", formatTime(cleanTime, "en", digitStyle));
-            pObj.put("time_es", formatTime(cleanTime, "es", digitStyle));
-            pObj.put("time_fr", formatTime(cleanTime, "fr", digitStyle));
-            pObj.put("time_ja", formatTime(cleanTime, "ja", digitStyle));
-            pObj.put("time_zh", formatTime(cleanTime, "zh", digitStyle));
+            pObj.put("time_ar", formatTime(cleanTime, digitStyle));
+            pObj.put("time_en", formatTime(cleanTime, digitStyle));
+            pObj.put("time_es", formatTime(cleanTime, digitStyle));
+            pObj.put("time_fr", formatTime(cleanTime, digitStyle));
+            pObj.put("time_ja", formatTime(cleanTime, digitStyle));
+            pObj.put("time_zh", formatTime(cleanTime, digitStyle));
             pObj.put("raw_time", cleanTime != null ? cleanTime : "");
 
-            pObj.put("time", formatTime(cleanTime, "ar", digitStyle));
+            pObj.put("time", formatTime(cleanTime, digitStyle));
             pObj.put("name", arNames[i]);
             timesObj.put(keys[i], pObj);
         }
@@ -481,7 +466,7 @@ public class PrayerUtils {
         return (diffMs + 60000L - 1) / 60000L;
     }
 
-    public static String formatTime(String time24, String lang, int digitStyle) {
+    public static String formatTime(String time24, int digitStyle) {
         int[] hm = parseTimeOfDay(time24);
         if (hm == null)
             return "--:--";

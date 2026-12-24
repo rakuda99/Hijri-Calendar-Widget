@@ -39,6 +39,14 @@ public class SettingsActivity extends AppCompatActivity {
                 findViewById(R.id.btn_goto_help_new).setOnClickListener(v -> {
                         SettingsActivity.this.startActivity(new Intent(SettingsActivity.this, HelpActivity.class));
                 });
+                findViewById(R.id.btn_goto_converter_new).setOnClickListener(v -> {
+                        SettingsActivity.this.startActivity(
+                                        new Intent(SettingsActivity.this, DateConverterActivity.class));
+                });
+                findViewById(R.id.btn_goto_qibla_new).setOnClickListener(v -> {
+                        SettingsActivity.this.startActivity(
+                                        new Intent(SettingsActivity.this, QiblaActivity.class));
+                });
 
                 // Pinning Widgets
                 findViewById(R.id.btn_pin_clock_fancy).setOnClickListener(v -> pinWidget(HijriCalendarWidget.class));
@@ -51,6 +59,9 @@ public class SettingsActivity extends AppCompatActivity {
 
                 btnAr.setOnClickListener(v -> updateLanguage("ar"));
                 btnEn.setOnClickListener(v -> updateLanguage("en"));
+
+        // Re-arm prayer notifications when the app is opened.
+        PrayerNotificationScheduler.rescheduleIfEnabled(this);
 
         // Initialize state with a slight delay to ensure UI is ready
         findViewById(android.R.id.content).postDelayed(() -> {
@@ -124,7 +135,8 @@ public class SettingsActivity extends AppCompatActivity {
                 en.setTextColor(lang.equals("en") ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
 
                 // Global labels
-                String addLbl, clockLbl, calLbl, prayerLbl, setLbl, clockSet, calSet, prayerSet, backupSet, helpLbl;
+                String addLbl, clockLbl, calLbl, prayerLbl, setLbl, clockSet, calSet, prayerSet, backupSet, helpLbl,
+                                converterLbl, qiblaLbl;
 
                 switch (lang) {
                         case "en":
@@ -138,6 +150,8 @@ public class SettingsActivity extends AppCompatActivity {
                                 prayerSet = "Prayer Settings";
                                 backupSet = "Backup & Tools";
                                 helpLbl = "Help";
+                                converterLbl = "Date Converter";
+                                qiblaLbl = "Qibla Direction";
                                 break;
                         default: // ar
                                 addLbl = "إضافة للشاشة";
@@ -150,6 +164,8 @@ public class SettingsActivity extends AppCompatActivity {
                                 prayerSet = "إعدادات الصلاة";
                                 backupSet = "النسخ والاحتياط";
                                 helpLbl = "المساعدة";
+                                converterLbl = "تحويل التاريخ";
+                                qiblaLbl = "اتجاه القبلة";
                                 break;
                 }
 
@@ -244,6 +260,26 @@ public class SettingsActivity extends AppCompatActivity {
                 if (vSetBackAr != null)
                         vSetBackAr.setVisibility(lang.equals("ar") ? View.VISIBLE : View.GONE);
 
+                // Date Converter
+                View vConverterEn = findViewById(R.id.txt_settings_converter_en);
+                if (vConverterEn instanceof TextView)
+                        ((TextView) vConverterEn).setText(converterLbl);
+                if (vConverterEn != null)
+                        vConverterEn.setVisibility(lang.equals("ar") ? View.GONE : View.VISIBLE);
+                View vConverterAr = findViewById(R.id.txt_settings_converter_ar);
+                if (vConverterAr != null)
+                        vConverterAr.setVisibility(lang.equals("ar") ? View.VISIBLE : View.GONE);
+
+                // Qibla Direction
+                View vQiblaEn = findViewById(R.id.txt_settings_qibla_en);
+                if (vQiblaEn instanceof TextView)
+                        ((TextView) vQiblaEn).setText(qiblaLbl);
+                if (vQiblaEn != null)
+                        vQiblaEn.setVisibility(lang.equals("ar") ? View.GONE : View.VISIBLE);
+                View vQiblaAr = findViewById(R.id.txt_settings_qibla_ar);
+                if (vQiblaAr != null)
+                        vQiblaAr.setVisibility(lang.equals("ar") ? View.VISIBLE : View.GONE);
+
                 // Help
                 View vHelpEn = findViewById(R.id.txt_help_en);
                 if (vHelpEn instanceof TextView)
@@ -266,8 +302,12 @@ public class SettingsActivity extends AppCompatActivity {
                 PrayerUtils.fetchPrayerTimes(this, new PrayerUtils.PrayerCallback() {
                         @Override
                         public void onSuccess(org.json.JSONObject data) {
+                                String city = CacheManager.getCacheCity(SettingsActivity.this);
+                                if (city == null || city.isEmpty()) {
+                                        city = PrayerUtils.DEFAULT_CITY;
+                                }
                                 CacheManager.savePrayerCache(SettingsActivity.this,
-                                        CacheManager.getCacheCity(SettingsActivity.this),
+                                        city,
                                         CacheManager.getCacheLat(SettingsActivity.this),
                                         CacheManager.getCacheLon(SettingsActivity.this),
                                         data.toString());

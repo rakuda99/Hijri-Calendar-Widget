@@ -24,7 +24,8 @@ DEFAULT_SETTINGS = {
     "opacity": 0.95,
     "show_temp": True,
     "last_temperature": "",
-    "update_interval": 15
+    "update_interval": 15,
+    "prayer_notifications": False
 }
 
 
@@ -51,20 +52,34 @@ class SettingsManager:
             try:
                 with open(self.config_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    self.settings.update(data)
+                if not isinstance(data, dict):
+                    print("Error loading settings: expected a JSON object")
+                    return
+                self.settings.update(data)
             except Exception as e:
                 print(f"Error loading settings: {e}")
 
     def save(self):
+        tmp_file = self.config_file + ".tmp"
         try:
-            with open(self.config_file, "w", encoding="utf-8") as f:
+            with open(tmp_file, "w", encoding="utf-8") as f:
                 json.dump(self.settings, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_file, self.config_file)
         except Exception as e:
             print(f"Error saving settings: {e}")
+            try:
+                if os.path.exists(tmp_file):
+                    os.remove(tmp_file)
+            except OSError:
+                pass
 
     def get(self, key, default=None):
         return self.settings.get(key, default)
 
-    def set(self, key, value):
+    def update(self, key, value):
+        """Update a setting in memory without writing to disk."""
         self.settings[key] = value
+
+    def set(self, key, value):
+        self.update(key, value)
         self.save()

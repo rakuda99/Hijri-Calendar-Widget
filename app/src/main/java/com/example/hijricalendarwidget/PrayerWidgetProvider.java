@@ -12,9 +12,6 @@ import org.json.JSONObject;
 public class PrayerWidgetProvider extends AppWidgetProvider {
 
     private static final String PREFS_NAME = "HijriWidgetPrefs";
-    public static final String ACTION_UPDATE_PRAYER_COUNTDOWN = "com.example.hijricalendarwidget.ACTION_UPDATE_PRAYER_COUNTDOWN";
-    public static final String ACTION_CLICK = "com.example.hijricalendarwidget.ACTION_PRAYER_CLICK";
-    private static long lastClickTime = 0;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
@@ -48,30 +45,6 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                 }
             }
             CacheManager.touchWidgetUpdate(context);
-            return;
-        }
-
-        if (ACTION_CLICK.equals(action)) {
-            long currentClickTime = System.currentTimeMillis();
-            if (currentClickTime - lastClickTime < 500) {
-                android.content.Intent launchIntent = new android.content.Intent(context, SettingsActivity.class);
-                launchIntent.setFlags(
-                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                context.startActivity(launchIntent);
-                lastClickTime = 0;
-            } else {
-                lastClickTime = currentClickTime;
-            }
-            return;
-        }
-
-        if (ACTION_UPDATE_PRAYER_COUNTDOWN.equals(intent.getAction())) {
-            AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(context);
-            int[] ids = appWidgetManager
-                    .getAppWidgetIds(new android.content.ComponentName(context, PrayerWidgetProvider.class));
-            for (int id : ids) {
-                updateAppWidget(context, appWidgetManager, id);
-            }
         }
     }
 
@@ -156,8 +129,8 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
         views.setInt(R.id.widget_root, "setBackgroundResource", bgRes);
 
         // Click to open settings Hub
-        android.content.Intent configIntent = new android.content.Intent(context, PrayerWidgetProvider.class);
-        configIntent.setAction(ACTION_CLICK);
+        android.content.Intent configIntent = new android.content.Intent(context, WidgetActionReceiver.class);
+        configIntent.setAction(WidgetActionReceiver.ACTION_PRAYER_CLICK);
         configIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         android.app.PendingIntent configPendingIntent = android.app.PendingIntent.getBroadcast(context, appWidgetId,
                 configIntent,
@@ -463,12 +436,25 @@ public class PrayerWidgetProvider extends AppWidgetProvider {
                 .getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
-        android.content.Intent intent = new android.content.Intent(context, PrayerWidgetProvider.class);
-        intent.setAction(ACTION_UPDATE_PRAYER_COUNTDOWN);
+        android.content.Intent intent = new android.content.Intent(context, WidgetActionReceiver.class);
+        intent.setAction(WidgetActionReceiver.ACTION_UPDATE_PRAYER_COUNTDOWN);
 
         android.app.PendingIntent pendingIntent = android.app.PendingIntent.getBroadcast(
                 context, 0, intent,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+
+        // Cancel the countdown alarm from versions that targeted this provider directly.
+        // Otherwise that no-op alarm would keep waking the process every minute alongside
+        // the new one after an app update.
+        android.content.Intent legacyIntent =
+                new android.content.Intent(context, PrayerWidgetProvider.class);
+        legacyIntent.setAction(WidgetActionReceiver.ACTION_UPDATE_PRAYER_COUNTDOWN);
+        android.app.PendingIntent legacyPending = android.app.PendingIntent.getBroadcast(
+                context, 0, legacyIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                        | android.app.PendingIntent.FLAG_IMMUTABLE);
+        alarmManager.cancel(legacyPending);
+        legacyPending.cancel();
 
         // One inexact repeating alarm drives every widget instance: updateAppWidget() is called per
         // instance, so a single shared alarm avoids stacking an exact wakeup per widget. The

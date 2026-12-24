@@ -65,27 +65,97 @@ def localize_digits(text, style=1):
     return text
 
 
+def _islamic_to_jd(year, month, day):
+    """Julian day number for a tabulated Islamic date (Fourmilab calendar conversion)."""
+    return (
+        day
+        + math.ceil(29.5 * (month - 1))
+        + (year - 1) * 354
+        + math.floor((3 + 11 * year) / 30)
+        + 1948439.5
+        - 1
+    )
+
+
 def kuwaiti_gregorian_to_hijri(year, month, day):
-    """الخوارزمية الفلكية الاحتياطية (الكويتية) لتحويل التاريخ الميلادي إلى هجري"""
-    if month < 3:
-        year -= 1
-        month += 12
-    a = math.floor(year / 100.0)
+    """Tabulated (arithmetical) Islamic calendar fallback used when hijridate is unavailable."""
+    g_year, g_month = year, month
+    if g_month < 3:
+        g_year -= 1
+        g_month += 12
+    a = math.floor(g_year / 100.0)
     b = 2 - a + math.floor(a / 4.0)
-    jd = math.floor(365.25 * (year + 4716)) + math.floor(30.6001 * (month + 1)) + day + b - 1524.5
+    jd = (
+        math.floor(365.25 * (g_year + 4716))
+        + math.floor(30.6001 * (g_month + 1))
+        + day
+        + b
+        - 1524.5
+    )
     jd = math.floor(jd) + 0.5
-    z = jd - 1948440.0
-    cyc = math.floor(z / 10631.0)
-    z = z - 10631.0 * cyc
-    j = math.floor((z - 0.133) / 354.367)
-    r = z - math.floor(j * 354.367 + 0.85)
-    year_h = int(30.0 * cyc + j + 1)
-    month_h = int(math.floor((r + 28.5) / 29.5) + 1)
-    day_h = int(r - math.floor((month_h - 1) * 29.5 + 0.5) + 30)
-    if month_h > 12:
-        month_h -= 12
-        year_h += 1
+
+    year_h = int(math.floor((30 * (jd - 1948439.5) + 10646) / 10631))
+    month_h = int(max(
+        1,
+        min(12, math.ceil((jd - (29 + _islamic_to_jd(year_h, 1, 1))) / 29.5) + 1),
+    ))
+    day_h = int(math.floor(jd - _islamic_to_jd(year_h, month_h, 1)) + 1)
     return year_h, month_h, day_h
+
+
+def _jd_to_gregorian(jd):
+    """Converts a Julian day number to a Gregorian date (inverse of the JD formula above)."""
+    jd = math.floor(jd + 0.5)
+    z = jd
+    a = z
+    if z >= 2299161:
+        alpha = math.floor((z - 1867216.25) / 36524.25)
+        a = z + 1 + alpha - math.floor(alpha / 4.0)
+    b = a + 1524
+    c = math.floor((b - 122.1) / 365.25)
+    d = math.floor(365.25 * c)
+    e = math.floor((b - d) / 30.6001)
+    day = int(b - d - math.floor(30.6001 * e))
+    month = int(e - 1 if e < 14 else e - 13)
+    year = int(c - 4716 if month > 2 else c - 4715)
+    return datetime.date(year, month, day)
+
+
+def _tabulated_hijri_to_gregorian(year, month, day):
+    gregorian = _jd_to_gregorian(_islamic_to_jd(year, month, day))
+    check = kuwaiti_gregorian_to_hijri(gregorian.year, gregorian.month, gregorian.day)
+    if check != (year, month, day):
+        return None
+    return gregorian
+
+
+def hijri_to_gregorian(year, month, day, offset_days=0):
+    """Converts a Hijri date to Gregorian, or returns None if the date is invalid.
+
+    ``offset_days`` is the same display adjustment used by :func:`get_hijri_date`;
+    it is applied in the opposite direction so the conversion agrees with the widgets.
+    """
+    if month < 1 or month > 12 or day < 1 or day > 30:
+        return None
+    gregorian = None
+    if HAS_HIJRIDATE:
+        try:
+            g = Hijri(year, month, day).to_gregorian()
+            gregorian = datetime.date(g.year, g.month, g.day)
+        except OverflowError:
+            # Outside the Umm al-Qura range shipped with hijridate; use the tabulated
+            # fallback instead.
+            gregorian = None
+        except ValueError:
+            # The date does not exist in the Umm al-Qura calendar.
+            return None
+        except Exception:
+            gregorian = None
+    if gregorian is None:
+        gregorian = _tabulated_hijri_to_gregorian(year, month, day)
+    if gregorian is None:
+        return None
+    return gregorian - datetime.timedelta(days=offset_days)
 
 
 def get_hijri_date(g_date=None, offset_days=0, lang="ar"):

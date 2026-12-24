@@ -16,12 +16,6 @@ import java.util.Locale;
 
 public class HijriMonthWidget extends AppWidgetProvider {
 
-    public static final String ACTION_NEXT_MONTH = "com.example.hijricalendarwidget.ACTION_NEXT_MONTH";
-    public static final String ACTION_PREV_MONTH = "com.example.hijricalendarwidget.ACTION_PREV_MONTH";
-    public static final String ACTION_REFRESH = "com.example.hijricalendarwidget.ACTION_REFRESH";
-    public static final String ACTION_CLICK = "com.example.hijricalendarwidget.ACTION_CLICK";
-    private static long lastClickTime = 0;
-
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int appWidgetId : appWidgetIds) {
@@ -49,43 +43,13 @@ public class HijriMonthWidget extends AppWidgetProvider {
                 if (ids != null && ids.length > 0) {
                     onUpdate(context, mgr, ids);
                 }
-                return;
-            }
-
-            if (ACTION_CLICK.equals(action)) {
-                long currentClickTime = System.currentTimeMillis();
-                if (currentClickTime - lastClickTime < 500) {
-                    Intent launchIntent = new Intent(context, SettingsActivity.class);
-                    launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    context.startActivity(launchIntent);
-                    lastClickTime = 0;
-                } else {
-                    lastClickTime = currentClickTime;
-                }
-                return;
-            }
-
-            if (ACTION_NEXT_MONTH.equals(action) || ACTION_PREV_MONTH.equals(action) || ACTION_REFRESH.equals(action)) {
-                int appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
-                        AppWidgetManager.INVALID_APPWIDGET_ID);
-                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                    if (!ACTION_REFRESH.equals(action)) {
-                        SharedPreferences prefs = context.getSharedPreferences("MonthWidgetPrefs",
-                                Context.MODE_PRIVATE);
-                        int current = prefs.getInt("month_offset_" + appWidgetId, 0);
-                        prefs.edit().putInt("month_offset_" + appWidgetId,
-                                current + (ACTION_NEXT_MONTH.equals(action) ? 1 : -1)).apply();
-                    }
-
-                    updateAppWidget(context, AppWidgetManager.getInstance(context), appWidgetId);
-                }
             }
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
+    static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         try {
             // Defense-in-depth: validate date before rendering month widget.
             SharedPreferences mainPrefs = context.getSharedPreferences("HijriWidgetPrefs", Context.MODE_PRIVATE);
@@ -167,8 +131,10 @@ public class HijriMonthWidget extends AppWidgetProvider {
             int gregColor = mainPrefs.getInt("month_greg_color", 0xFFFFFFFF);
             int hijriColor = mainPrefs.getInt("month_hijri_color", 0xFFFFFFFF);
 
-            String gPart = String.format(Locale.US, "%04d/%02d%s", gYear, gMonth, gSymbol);
-            String hPart = String.format(Locale.US, "%04d/%02d%s", hYear, hMonth, hSymbol);
+            String gMonthName = new SimpleDateFormat("MMMM", locale).format(cal.getTime());
+            String hMonthName = getHijriMonthName(widgetLang, hMonth);
+            String gPart = gMonthName + " " + String.format(Locale.US, "%04d%s", gYear, gSymbol);
+            String hPart = hMonthName + " " + String.format(Locale.US, "%04d%s", hYear, hSymbol);
 
             gPart = HijriDateUtils.localizeDigits(gPart, digitStyle);
             hPart = HijriDateUtils.localizeDigits(hPart, digitStyle);
@@ -188,7 +154,7 @@ public class HijriMonthWidget extends AppWidgetProvider {
 
             // Tap Title to Refresh
             rv.setOnClickPendingIntent(R.id.month_year_text,
-                    getPendingSelfIntent(context, appWidgetId, ACTION_REFRESH));
+                    getPendingSelfIntent(context, appWidgetId, WidgetActionReceiver.ACTION_REFRESH));
 
             // Day Headers (Localized)
             int weekStart = mainPrefs.getInt("week_start", 0);
@@ -232,12 +198,12 @@ public class HijriMonthWidget extends AppWidgetProvider {
 
             // Buttons
             rv.setOnClickPendingIntent(R.id.btn_next_month,
-                    getPendingSelfIntent(context, appWidgetId, ACTION_NEXT_MONTH));
+                    getPendingSelfIntent(context, appWidgetId, WidgetActionReceiver.ACTION_NEXT_MONTH));
             rv.setOnClickPendingIntent(R.id.btn_prev_month,
-                    getPendingSelfIntent(context, appWidgetId, ACTION_PREV_MONTH));
+                    getPendingSelfIntent(context, appWidgetId, WidgetActionReceiver.ACTION_PREV_MONTH));
 
-            Intent clickIntent = new Intent(context, HijriMonthWidget.class);
-            clickIntent.setAction(ACTION_CLICK);
+            Intent clickIntent = new Intent(context, WidgetActionReceiver.class);
+            clickIntent.setAction(WidgetActionReceiver.ACTION_MONTH_CLICK);
             clickIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
             PendingIntent clickPending = PendingIntent.getBroadcast(context, appWidgetId, clickIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -254,11 +220,41 @@ public class HijriMonthWidget extends AppWidgetProvider {
         }
     }
 
-    private PendingIntent getPendingSelfIntent(Context context, int appWidgetId, String action) {
-        Intent intent = new Intent(context, HijriMonthWidget.class);
+    private static PendingIntent getPendingSelfIntent(Context context, int appWidgetId, String action) {
+        Intent intent = new Intent(context, WidgetActionReceiver.class);
         intent.setAction(action);
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         return PendingIntent.getBroadcast(context, appWidgetId + action.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static String getHijriMonthName(String language, int month) {
+        String[] names;
+        switch (language) {
+            case "ar":
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_AR;
+                break;
+            case "es":
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_ES;
+                break;
+            case "fr":
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_FR;
+                break;
+            case "ja":
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_JA;
+                break;
+            case "zh":
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_ZH;
+                break;
+            case "en":
+            default:
+                names = HijriDateUtils.HIJRI_MONTH_NAMES_EN;
+                break;
+        }
+        int index = (month - 1) % names.length;
+        if (index < 0) {
+            index += names.length;
+        }
+        return names[index];
     }
 }

@@ -34,6 +34,7 @@ class PrayTimes:
     TIME_12 = 1
 
     time_names = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Sunset', 'Maghrib', 'Isha']
+    prayer_order = ('Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha')
     arabic_names = {
         'Fajr': 'الفجر',
         'Sunrise': 'الشروق',
@@ -214,6 +215,17 @@ class PrayTimes:
             if h12 == 0:
                 h12 = 12
             return f"{h12:02d}:{minutes:02d} {period}"
+
+
+def due_prayer_key(times, hour, minute):
+    """Returns the prayer key whose rounded minute matches the given local time."""
+    current = hour * 60 + minute
+    for key in PrayTimes.prayer_order:
+        value = times.get(key)
+        if isinstance(value, (int, float)) and not math.isnan(float(value)):
+            if int(round(float(value) * 60)) % 1440 == current:
+                return key
+    return None
 
 
 # Cities database with latitude and longitude

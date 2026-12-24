@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -37,6 +38,9 @@
         <activity android:name=".BackupSettingsActivity" android:exported="false" android:label="Backup &amp; Tools" />
         <activity android:name=".PrayerSettingsActivity" android:exported="false" android:label="Prayer Settings" />
         <activity android:name=".HelpActivity" android:exported="false" android:label="Help / مساعدة" />
+        <activity android:name=".DateConverterActivity" android:exported="false" android:label="Date Converter" />
+        <activity android:name=".QiblaActivity" android:exported="false"
+            android:label="Qibla Direction" android:screenOrientation="portrait" />
 
         <!-- Hijri Calendar Widget (Home Screen) -->
         <receiver android:name=".HijriCalendarWidget"
@@ -77,17 +81,18 @@
 
         <!-- Periodic Sync Receiver -->
         <receiver android:name=".SyncReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="com.example.hijricalendarwidget.ACTION_PERIODIC_SYNC" />
-                <action android:name="com.example.hijricalendarwidget.ACTION_MIDNIGHT_UPDATE" />
-                <action android:name="com.example.hijricalendarwidget.ACTION_WEATHER_SYNC" />
-                <!-- Force-refresh action: wipes location+prayer caches and re-fetches immediately -->
-                <action android:name="com.example.hijricalendarwidget.ACTION_FORCE_LOCATION_REFRESH" />
             </intent-filter>
         </receiver>
+
+        <!-- Widget click/navigation actions; reached only through this app's PendingIntents -->
+        <receiver android:name=".WidgetActionReceiver"
+            android:exported="false" />
+        <receiver android:name=".PrayerNotificationReceiver"
+            android:exported="false" />
 
         <!-- Prayer Times Widget -->
         <receiver android:name=".PrayerWidgetProvider"

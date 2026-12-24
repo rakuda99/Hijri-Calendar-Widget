@@ -417,6 +417,74 @@
 
         </GridLayout>
 
+        <!-- QIBLA DIRECTION -->
+        <LinearLayout
+            android:id="@+id/btn_goto_qibla_new"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_hub"
+            android:padding="16dp"
+            android:gravity="center"
+            android:layout_marginBottom="12dp"
+            android:clickable="true"
+            android:focusable="true">
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@android:drawable/ic_menu_compass"
+                app:tint="#8ACCC9"
+                android:layout_marginEnd="8dp"/>
+            <TextView
+                android:id="@+id/txt_settings_qibla_en"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Qibla Direction"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"/>
+            <TextView
+                android:id="@+id/txt_settings_qibla_ar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="اتجاه القبلة"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:layout_marginStart="8dp"/>
+        </LinearLayout>
+
+        <!-- DATE CONVERTER -->
+        <LinearLayout
+            android:id="@+id/btn_goto_converter_new"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_hub"
+            android:padding="16dp"
+            android:gravity="center"
+            android:layout_marginBottom="12dp"
+            android:clickable="true"
+            android:focusable="true">
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@android:drawable/ic_menu_day"
+                app:tint="#8ACCC9"
+                android:layout_marginEnd="8dp"/>
+            <TextView
+                android:id="@+id/txt_settings_converter_en"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Date Converter"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"/>
+            <TextView
+                android:id="@+id/txt_settings_converter_ar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="تحويل التاريخ"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:layout_marginStart="8dp"/>
+        </LinearLayout>
+
         <!-- HELP & ABOUT -->
         <LinearLayout
             android:id="@+id/btn_goto_help_new"

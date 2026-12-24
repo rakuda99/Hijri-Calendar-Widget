@@ -6,41 +6,65 @@ import static org.junit.Assert.*;
 public class HijriDateUtilsTest {
 
     @Test
-    public void testGregorianToHijriConversion() {
-        // Test a known conversion: January 12, 2026 should be approximately Jumada Al-Awwal, 1447
-        int[] hijriDate = HijriDateUtils.gregorianToHijri(2026, 0, 12); // Month 0 = January
-        
-        assertNotNull(hijriDate);
-        assertEquals(3, hijriDate.length);
-        
-        System.out.println("Gregorian: Jan 12, 2026 -> Hijri: " + 
-                          HijriDateUtils.HIJRI_MONTH_NAMES[hijriDate[1]-1] + " " + 
-                          hijriDate[2] + ", " + hijriDate[0]);
+    public void testLocalizeDigitsBothDirections() {
+        assertEquals("٠١٢٣٤٥٦٧٨٩", HijriDateUtils.localizeDigits("0123456789", 1));
+        assertEquals("0123456789", HijriDateUtils.localizeDigits("٠١٢٣٤٥٦٧٨٩", 0));
+        assertEquals("١٤٤٧ / ٥", HijriDateUtils.localizeDigits("1447 / 5", 1));
+        assertNull(HijriDateUtils.localizeDigits(null, 1));
     }
 
     @Test
-    public void testGetCurrentHijriDate() {
-        int[] currentDate = HijriDateUtils.getCurrentHijriDate();
-        
-        assertNotNull(currentDate);
-        assertEquals(3, currentDate.length);
-        assertTrue(currentDate[0] > 0); // Year should be positive
-        assertTrue(currentDate[1] >= 1 && currentDate[1] <= 12); // Month should be 1-12
-        assertTrue(currentDate[2] >= 1 && currentDate[2] <= 30); // Day should be 1-30
+    public void testGregorianToHijriKnownDates() {
+        // The local JVM has no java.time; these assertions exercise the tabulated fallback.
+        assertArrayEquals(new int[] { 1448, 7, 6 }, HijriDateUtils.gregorianToHijri(2026, 12, 16));
+        assertArrayEquals(new int[] { 1445, 1, 1 }, HijriDateUtils.gregorianToHijri(2023, 7, 19));
+        assertArrayEquals(new int[] { 1445, 9, 1 }, HijriDateUtils.gregorianToHijri(2024, 3, 11));
+    }
+
+    @Test
+    public void testHijriAdjustmentRollsOverMonthAndYear() {
+        assertArrayEquals(new int[] { 1445, 9, 1 },
+                HijriDateUtils.getHijriDateWithAdjustment(2024, 3, 10, 1));
+        assertArrayEquals(new int[] { 1445, 1, 1 },
+                HijriDateUtils.getHijriDateWithAdjustment(2023, 7, 18, 1));
+        assertArrayEquals(new int[] { 1444, 12, 29 },
+                HijriDateUtils.getHijriDateWithAdjustment(2023, 7, 19, -1));
+    }
+
+    @Test
+    public void testHijriToGregorianTabulated() {
+        assertArrayEquals(new int[] { 2026, 12, 16 },
+                HijriDateUtils.hijriToGregorian(1448, 7, 6, 0));
+        assertArrayEquals(new int[] { 2023, 7, 19 },
+                HijriDateUtils.hijriToGregorian(1445, 1, 1, 0));
+        assertArrayEquals(new int[] { 2026, 12, 16 },
+                HijriDateUtils.hijriToGregorian(1448, 7, 9, 3));
+        assertNull(HijriDateUtils.hijriToGregorian(1445, 8, 30, 0));
+        assertNull(HijriDateUtils.hijriToGregorian(1448, 13, 1, 0));
+    }
+
+    @Test
+    public void testGregorianHijriRoundTrip() {
+        int[][] dates = {
+                { 2026, 12, 16 }, { 2023, 7, 19 }, { 2024, 3, 11 }, { 2026, 1, 12 }
+        };
+        for (int[] date : dates) {
+            int[] hijri = HijriDateUtils.gregorianToHijri(date[0], date[1], date[2]);
+            assertArrayEquals(date,
+                    HijriDateUtils.hijriToGregorian(hijri[0], hijri[1], hijri[2], 0));
+        }
     }
 
     @Test
     public void testFormatHijriDate() {
-        int[] sampleDate = {1447, 5, 12}; // 12 Jumada Al-Awwal, 1447
-        String formatted = HijriDateUtils.formatHijriDate(sampleDate);
-        
-        assertEquals("Jumada Al-Awwal 12, 1447", formatted);
-    }
-
-    @Test
-    public void testIsHijriLeapYear() {
-        // Test some known leap years
-        assertTrue(HijriDateUtils.isHijriLeapYear(1448)); // Should be a leap year
-        assertFalse(HijriDateUtils.isHijriLeapYear(1447)); // Should not be a leap year
+        int[] sampleDate = { 1447, 5, 12 };
+        assertEquals("12 جمادى الأولى 1447",
+                HijriDateUtils.formatHijriDate(sampleDate, "ar", 0, false));
+        assertEquals("Jumada I 12, 1447",
+                HijriDateUtils.formatHijriDate(sampleDate, "en", 0, false));
+        assertEquals("12 / 05 / 1447",
+                HijriDateUtils.formatHijriDate(sampleDate, "ar", 1, true));
+        assertEquals("", HijriDateUtils.formatHijriDate(new int[] { 1447, 0, 12 }, "en", 0, false));
+        assertEquals("", HijriDateUtils.formatHijriDate(null, "en", 0, false));
     }
 }

@@ -6,6 +6,9 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
@@ -45,12 +48,7 @@ public class HijriCalendarWidget extends AppWidgetProvider {
         WeatherUtils.cancelWeatherSync(context);
     }
 
-    private static final String ACTION_DOUBLE_CLICK_CHECK = "com.example.hijricalendarwidget.ACTION_DOUBLE_CLICK_CHECK";
-    private static final String ACTION_REFRESH_LOCATION = "com.example.hijricalendarwidget.ACTION_REFRESH_LOCATION";
     private static final String PREFS_NAME = "HijriWidgetPrefs";
-    private static final String PREF_LAST_CLICK_TIME = "last_click_time";
-    private static final long DOUBLE_CLICK_THRESHOLD = 500;
-    private static long lastClickTime = 0;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -71,27 +69,6 @@ public class HijriCalendarWidget extends AppWidgetProvider {
                 HijriDateUtils.refreshAllWidgetsNow(context);
                 // Also reschedule midnight alarm in case timezone flipped
                 HijriDateUtils.scheduleMidnightAlarm(context);
-                return;
-            }
-
-            if (ACTION_DOUBLE_CLICK_CHECK.equals(action)) {
-                long currentClickTime = System.currentTimeMillis();
-                if (currentClickTime - lastClickTime < DOUBLE_CLICK_THRESHOLD) {
-                    Intent launchIntent = new Intent(context, SettingsActivity.class);
-                    launchIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    context.startActivity(launchIntent);
-                    lastClickTime = 0; // reset
-                } else {
-                    lastClickTime = currentClickTime;
-                }
-            }
-
-            if (ACTION_REFRESH_LOCATION.equals(action)) {
-                android.util.Log.i("LocationRefresh", "City/temperature row tapped by user");
-                // Wipe the stale location/prayer cache first so the next sync cannot
-                // short-circuit on the old city, then ask for a fresh fix.
-                HijriDateUtils.invalidateLocationAndPrayerCache(context);
-                LocationService.refreshLocationFromUserTap(context);
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -108,6 +85,18 @@ public class HijriCalendarWidget extends AppWidgetProvider {
             } catch (Exception e) {
                 e.printStackTrace();
             }
+        }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager,
+            int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        try {
+            updateAppWidget(context, appWidgetManager, appWidgetId,
+                    R.layout.widget_hijri_calendar_v2);
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
@@ -162,15 +151,130 @@ public class HijriCalendarWidget extends AppWidgetProvider {
         float[] hijriSizesList = { 16, 22, 28, 36, 46 };
         float[] gregSizesList = { 16, 22, 28, 36, 46 }; // Unified sizes
 
-        float clockSize = clockSizesList[clockSizeIdx % clockSizesList.length];
-        float hijriSize = hijriSizesList[hijriSizeIdx % hijriSizesList.length];
-        float gregSize = gregSizesList[gregSizeIdx % gregSizesList.length];
+        float baseClockSize = clockSizesList[clockSizeIdx % clockSizesList.length];
+        float baseHijriSize = hijriSizesList[hijriSizeIdx % hijriSizesList.length];
+        float baseGregSize = gregSizesList[gregSizeIdx % gregSizesList.length];
+
+        // Keep the chosen sizes at normal widget sizes, but scale them down when the
+        // widget is resized smaller so its text is not clipped by the launcher.
+        // The content height is estimated from the configured font sizes, and all
+        // spacing is scaled below with the same factor.
+        int widthDp = 0;
+        int heightDp = 0;
+        try {
+            Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
+            if (options != null) {
+                int minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+                int maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+                int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+                int maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+                // MIN/MAX describe the widget's bounds across orientations. Use the
+                // bounds for the current orientation (portrait: narrowest width but
+                // tallest height; landscape: widest width but shortest height).
+                boolean landscape = context.getResources().getConfiguration().orientation
+                        == Configuration.ORIENTATION_LANDSCAPE;
+                if (landscape) {
+                    widthDp = maxWidth > 0 ? maxWidth : minWidth;
+                    heightDp = minHeight > 0 ? minHeight : maxHeight;
+                } else {
+                    widthDp = minWidth > 0 ? minWidth : maxWidth;
+                    heightDp = maxHeight > 0 ? maxHeight : minHeight;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        boolean rotateDaySupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        boolean isHorizontal = (dayOrientation == 1) || !rotateDaySupported;
+        boolean showCityName = prefs.getBoolean("show_city_name", true);
+        float fontScale = context.getResources().getConfiguration().fontScale;
+        // Arabic fallback fonts (Noto Naskh) have taller line metrics than the
+        // Latin sans-serif font, so date rows need a larger height estimate.
+        boolean tallMetrics = language.equals("ar") || language.equals("ur") || arabicAmPm;
+        float dateHeightFactor = tallMetrics ? 1.70f : 1.37f;
+
+        float baseClockRowH = showClockVis ? baseClockSize * fontScale * 1.175f + 4f : 0f;
+        if (showDayArabic || showDayEnglish) {
+            float baseDaySize = largeTimeLabels ? baseClockSize * 0.35f : 14f;
+            int dayLines = (!isHorizontal && showDayArabic && showDayEnglish) ? 2 : 1;
+            baseClockRowH = Math.max(baseClockRowH,
+                    baseDaySize * fontScale * 1.05f * dayLines);
+        }
+        if (!isHorizontal) {
+            baseClockRowH = Math.max(baseClockRowH, 80f);
+        }
+        float baseCityRowH = 0f;
+        if (showCityName || showTemperature) {
+            baseCityRowH = Math.max(13f * dateHeightFactor,
+                    Math.max(13f, baseClockSize * 0.35f) * 1.17f) * fontScale + 1f;
+        }
+        float baseDateH = 0f;
+        // When the city row is shown the date labels are drawn at 90% size. The
+        // city may still be missing at this point, in which case the full-size
+        // estimate below plus the city row remains a safe upper bound.
+        float dateShrinkModel = showCityName ? 0.9f : 1.0f;
+        if (showHijriVis) {
+            baseDateH += baseHijriSize * fontScale * dateShrinkModel * dateHeightFactor + 1f;
+        }
+        if (showGregVis) {
+            baseDateH += baseGregSize * fontScale * dateShrinkModel * dateHeightFactor + 1f;
+        }
+        float baseContentHeight = 10f + baseClockRowH + baseCityRowH + baseDateH;
+
+        float maxDateSize = Math.max(baseHijriSize, baseGregSize);
+        float baseContentWidth = Math.max(
+                200f * Math.max(1f, maxDateSize / 22f) * fontScale,
+                (baseClockSize * 2.1f + 80f) * fontScale);
+
+        float fitScale = (widthDp > 0 && heightDp > 0) ? 2f : 1f;
+        if (widthDp > 0) {
+            fitScale = Math.min(fitScale, widthDp / baseContentWidth);
+        }
+        if (heightDp > 0) {
+            fitScale = Math.min(fitScale, heightDp / baseContentHeight);
+        }
+        fitScale = Math.max(0.2f, Math.min(2f, fitScale));
+
+        float clockSize = baseClockSize * fitScale;
+        float hijriSize = baseHijriSize * fitScale;
+        float gregSize = baseGregSize * fitScale;
 
         if (language.equals("ja") || language.equals("zh")) {
             hijriSize *= 0.85f; // Reduce size to fit long Hijri month names
         }
 
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
+
+        // Scale padding, the clock row spacing and the fixed-size rotated day
+        // containers so the layout fits compact widget sizes without clipping.
+        int horizontalPad = dpToPx(context, 4f * fitScale);
+        views.setViewPadding(R.id.widget_root, horizontalPad, dpToPx(context, 8f * fitScale),
+                horizontalPad, dpToPx(context, 2f * fitScale));
+        views.setViewPadding(R.id.clock_row, 0, 0, 0, dpToPx(context, 4f * fitScale));
+        views.setViewPadding(R.id.city_temp_row, 0, 0, 0, dpToPx(context, 1f * fitScale));
+        views.setViewPadding(R.id.hijri_date_text, 0, 0, 0, dpToPx(context, 1f * fitScale));
+        views.setViewPadding(R.id.gregorian_date_text, 0, 0, 0, dpToPx(context, 1f * fitScale));
+        views.setTextViewTextSize(R.id.city_temp_sep, android.util.TypedValue.COMPLEX_UNIT_SP,
+                Math.max(8f, 12f * fitScale));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setViewLayoutWidth(R.id.ll_day_left_rotated, 28f * fitScale,
+                    android.util.TypedValue.COMPLEX_UNIT_DIP);
+            views.setViewLayoutHeight(R.id.ll_day_left_rotated, 80f * fitScale,
+                    android.util.TypedValue.COMPLEX_UNIT_DIP);
+            views.setViewLayoutWidth(R.id.ll_day_right_rotated, 28f * fitScale,
+                    android.util.TypedValue.COMPLEX_UNIT_DIP);
+            views.setViewLayoutHeight(R.id.ll_day_right_rotated, 80f * fitScale,
+                    android.util.TypedValue.COMPLEX_UNIT_DIP);
+            for (int id : new int[] {
+                    R.id.day_arabic_rotated_left, R.id.day_english_rotated_left,
+                    R.id.day_arabic_rotated, R.id.day_english_rotated }) {
+                views.setViewLayoutWidth(id, 80f * fitScale,
+                        android.util.TypedValue.COMPLEX_UNIT_DIP);
+                views.setViewLayoutHeight(id, 28f * fitScale,
+                        android.util.TypedValue.COMPLEX_UNIT_DIP);
+            }
+        }
 
         // Dates logic
         // Dates logic
@@ -181,9 +285,6 @@ public class HijriCalendarWidget extends AppWidgetProvider {
 
         // Visibility Logic
         // Horizontal Mode: Show center if enabled (any of them)
-        // Horizontal/Vertical refers to how the days are stacked next to the clock
-        boolean isHorizontal = (dayOrientation == 1);
-
         // Hide all vertical day text views initially
         views.setViewVisibility(R.id.day_arabic_text, View.GONE);
         views.setViewVisibility(R.id.day_english_text, View.GONE);
@@ -255,7 +356,7 @@ public class HijriCalendarWidget extends AppWidgetProvider {
         String[] arDays = {"", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
         String arDayStr = arDays[cal.get(Calendar.DAY_OF_WEEK)];
 
-        float dayLabelSize = largeTimeLabels ? (clockSize * 0.35f) : 14f;
+        float dayLabelSize = largeTimeLabels ? (baseClockSize * 0.35f) : 14f;
         if (showDayArabic && arDayStr != null) {
             int arLen = arDayStr.length();
             if (arLen >= 8)
@@ -263,19 +364,7 @@ public class HijriCalendarWidget extends AppWidgetProvider {
             else if (arLen >= 6)
                 dayLabelSize *= 0.90f;
         }
-        try {
-            android.os.Bundle options = appWidgetManager.getAppWidgetOptions(appWidgetId);
-            if (options != null) {
-                int widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-                if (widthDp > 0) {
-                    if (widthDp < 180)
-                        dayLabelSize *= 0.80f;
-                    else if (widthDp < 250)
-                        dayLabelSize *= 0.90f;
-                }
-            }
-        } catch (Exception ignored) {
-        }
+        dayLabelSize *= fitScale;
 
         int[] dayIds = {
             R.id.day_arabic_text, R.id.day_english_text,
@@ -400,7 +489,7 @@ public class HijriCalendarWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.hijri_date_text, HijriDateUtils.localizeDigits(hijriStr, digitStyle));
 
         // City name beneath clock
-        boolean showCity = prefs.getBoolean("show_city_name", true);
+        boolean showCity = showCityName;
         String city = CacheManager.getCacheCity(context);
         android.util.Log.d("CityDebug", "Widget render: showCity=" + showCity + " city=" + city);
 
@@ -439,26 +528,26 @@ public class HijriCalendarWidget extends AppWidgetProvider {
 
         if (cityVisible) {
             views.setTextViewText(R.id.city_text, "📍 " + city);
+            views.setTextViewTextSize(R.id.city_text, android.util.TypedValue.COMPLEX_UNIT_SP,
+                    13f * fitScale);
 
             float dateShrink = 0.90f;
             views.setTextViewTextSize(R.id.hijri_date_text, android.util.TypedValue.COMPLEX_UNIT_SP,
                     hijriSize * dateShrink);
             views.setTextViewTextSize(R.id.gregorian_date_text, android.util.TypedValue.COMPLEX_UNIT_SP,
                     gregSize * dateShrink);
-            views.setViewPadding(R.id.hijri_date_text, 0, 0, 0, dpToPx(context, 1));
-            views.setViewPadding(R.id.gregorian_date_text, 0, 0, 0, dpToPx(context, 1));
         }
 
         // Click action: Double Click to Sub-Settings / Hub
-        Intent intent = new Intent(context, HijriCalendarWidget.class);
-        intent.setAction(ACTION_DOUBLE_CLICK_CHECK);
+        Intent intent = new Intent(context, WidgetActionReceiver.class);
+        intent.setAction(WidgetActionReceiver.ACTION_DOUBLE_CLICK_CHECK);
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         PendingIntent pendingIntent = PendingIntent.getBroadcast(context, appWidgetId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
 
-        Intent refreshIntent = new Intent(context, HijriCalendarWidget.class);
-        refreshIntent.setAction(ACTION_REFRESH_LOCATION);
+        Intent refreshIntent = new Intent(context, WidgetActionReceiver.class);
+        refreshIntent.setAction(WidgetActionReceiver.ACTION_REFRESH_LOCATION);
         refreshIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId);
         PendingIntent refreshPendingIntent = PendingIntent.getBroadcast(context, appWidgetId + 1,
                 refreshIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

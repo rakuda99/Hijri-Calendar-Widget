@@ -22,8 +22,7 @@ public class SyncReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             // Reschedule all alarms after boot / reinstall
-            HijriDateUtils.schedulePeriodicSync(context);
-            HijriDateUtils.scheduleMidnightAlarm(context);
+            HijriDateUtils.schedulePeriodicSync(context); // also schedules the midnight alarm
             WeatherUtils.scheduleWeatherSync(context);
             // Immediately refresh all widget instances so they show today's date
             HijriDateUtils.refreshAllWidgetsNow(context);

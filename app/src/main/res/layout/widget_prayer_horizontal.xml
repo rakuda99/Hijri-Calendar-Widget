@@ -6,7 +6,8 @@
     android:orientation="vertical"
     android:layoutDirection="rtl"
     android:gravity="center"
-    android:padding="4dp">
+    android:paddingStart="2dp"
+    android:paddingEnd="2dp">
 
     <!-- Header Section (Clock and Countdown) -->
     <LinearLayout
@@ -16,7 +17,7 @@
         android:gravity="center_vertical"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
-        android:layout_marginBottom="4dp">
+        android:layout_marginBottom="0dp">
 
         <TextView
             android:id="@+id/tv_clock"
@@ -53,31 +54,31 @@
         android:baselineAligned="false"
         android:paddingStart="2dp"
         android:paddingEnd="2dp"
-        android:layout_marginTop="2dp"
-        android:layout_marginBottom="4dp">
+        android:layout_marginTop="0dp"
+        android:layout_marginBottom="0dp">
 
-        <LinearLayout android:id="@+id/ll_fajr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_fajr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_fajr_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الفجر" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_fajr_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/ll_sunrise" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_sunrise" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_sunrise_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الشروق" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_sunrise_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/ll_dhuhr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_dhuhr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_dhuhr_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الظهر" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_dhuhr_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/ll_asr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_asr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_asr_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="العصر" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_asr_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/ll_maghrib" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_maghrib" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_maghrib_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="المغرب" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_maghrib_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/ll_isha" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="2dp" android:paddingEnd="2dp">
+        <LinearLayout android:id="@+id/ll_isha" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:paddingTop="0dp" android:paddingBottom="0dp" android:paddingStart="2dp" android:paddingEnd="2dp">
             <TextView android:id="@+id/tv_isha_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="العشاء" android:textColor="#FFFFFF" android:textSize="13sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" />
             <TextView android:id="@+id/tv_isha_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textColor="#BBBBBB" android:textSize="14sp" android:maxLines="2" android:textStyle="bold" android:fontFamily="@font/tajawal" android:gravity="center" android:layout_marginTop="2dp" />
         </LinearLayout>
@@ -95,7 +96,7 @@
         android:fontFamily="@font/tajawal"
         android:visibility="visible"
         android:gravity="center"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="0dp"
         android:shadowColor="#80000000" android:shadowDx="1" android:shadowDy="1" android:shadowRadius="1"/>
 
 </LinearLayout>

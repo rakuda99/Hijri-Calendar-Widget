@@ -10,11 +10,8 @@ import datetime
 import urllib.request
 import json
 import winsound
-from PyQt6.QtCore import Qt, QPoint, QTimer, QSize, QDate, QObject, QThread, pyqtSignal
-from PyQt6.QtGui import (
-    QFont, QIcon, QColor, QFontDatabase, QAction, QPainter,
-    QLinearGradient, QBrush, QPen, QCursor
-)
+from PyQt6.QtCore import Qt, QPoint, QTimer, QObject, QThread, pyqtSignal, QDate
+from PyQt6.QtGui import QIcon, QFontDatabase, QAction, QCursor
 from desktop_app.auto_start import set_autostart, is_autostart_enabled
 import ctypes
 from ctypes import wintypes
@@ -58,18 +55,17 @@ def flash_window(hwnd):
 
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QFrame, QGridLayout, QDialog, QComboBox, QSpinBox,
-    QCheckBox, QSlider, QSystemTrayIcon, QScrollArea, QMenu, QMessageBox,
-    QGraphicsDropShadowEffect, QSizePolicy, QSpacerItem, QApplication
+    QFrame, QGridLayout, QDialog, QComboBox, QSpinBox, QDateEdit,
+    QCheckBox, QSystemTrayIcon, QScrollArea, QMenu, QMessageBox,
+    QSizePolicy, QApplication
 )
 
 from .hijri_engine import (
-    get_hijri_date, get_day_name, format_full_date,
-    localize_digits, HIJRI_MONTH_NAMES_AR, GREGORIAN_MONTH_NAMES_AR,
-    ARABIC_DAYS_NAMES
+    get_hijri_date, format_full_date, hijri_to_gregorian, localize_digits,
+    HIJRI_MONTH_NAMES_AR, HIJRI_MONTH_NAMES_EN,
+    GREGORIAN_MONTH_NAMES_AR, GREGORIAN_MONTH_NAMES_EN, ARABIC_DAYS_NAMES
 )
-from .pray_times import PrayTimes, CITIES
-from .settings_manager import SettingsManager
+from .pray_times import PrayTimes, CITIES, due_prayer_key
 
 
 def get_asset_path(filename):
@@ -252,6 +248,7 @@ class SettingsDialog(QDialog):
         self.chk_d_horiz = add_toggle("Show Days Horizontally / عرض الأيام بشكل أفقي", "days_horizontal", True)
         self.chk_temp = add_toggle("Show Temperature / عرض درجة الحرارة", "show_temp", True)
         self.chk_autostart = add_toggle("Auto-Start / تشغيل تلقائي مع بدء الويندوز", "autostart", is_autostart_enabled())
+        self.chk_prayer_notif = add_toggle("Prayer Notifications / تنبيهات مواقيت الصلاة", "prayer_notifications", False)
         
         self.cb_upd = add_combo("Update Interval / وقت التحديث", [("15 دقيقة", 15), ("30 دقيقة", 30), ("60 دقيقة", 60)], "update_interval", 15)
 
@@ -299,57 +296,43 @@ class SettingsDialog(QDialog):
         except Exception as e:
             QMessageBox.warning(self, "خطأ", f"تعذر الاتصال بالشبكة:\n{e}")
 
-    def _apply_autostart(self, enable):
-        import winreg, sys, os
-        key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-        app_name = "HijriCalendarWidget"
-        try:
-            registry_key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_WRITE)
-            if enable:
-                exe_path = sys.executable if getattr(sys, 'frozen', False) else os.path.abspath(sys.argv[0])
-                winreg.SetValueEx(registry_key, app_name, 0, winreg.REG_SZ, f'"{exe_path}"')
-            else:
-                try: winreg.DeleteValue(registry_key, app_name)
-                except FileNotFoundError: pass
-            winreg.CloseKey(registry_key)
-        except Exception as e:
-            print("Autostart error:", e)
-
     def save_and_close(self):
         city_name = self.cb_city.currentData()
-        self.settings_mgr.set("city", city_name)
+        self.settings_mgr.update("city", city_name)
         if city_name in CITIES:
-            self.settings_mgr.set("lat", CITIES[city_name]["lat"])
-            self.settings_mgr.set("lng", CITIES[city_name]["lng"])
-            self.settings_mgr.set("calc_method", CITIES[city_name]["method"])
+            self.settings_mgr.update("lat", CITIES[city_name]["lat"])
+            self.settings_mgr.update("lng", CITIES[city_name]["lng"])
+            self.settings_mgr.update("calc_method", CITIES[city_name]["method"])
 
-        self.settings_mgr.set("language", self.cb_lang.currentData())
-        self.settings_mgr.set("digit_style", self.cb_digit.currentData())
-        self.settings_mgr.set("clock_color", self.cb_c_color.currentData())
-        self.settings_mgr.set("clock_size", self.cb_c_size.currentData())
-        self.settings_mgr.set("show_clock", self.chk_show_clk.isChecked())
-        self.settings_mgr.set("large_time_labels", self.chk_large_lbl.isChecked())
-        self.settings_mgr.set("hijri_color", self.cb_h_color.currentData())
-        self.settings_mgr.set("hijri_size", self.cb_h_size.currentData())
-        self.settings_mgr.set("show_hijri_symbol", self.chk_h_sym.isChecked())
-        self.settings_mgr.set("show_hijri", self.chk_show_h.isChecked())
-        self.settings_mgr.set("hijri_offset", self.cb_h_adj.currentData())
-        self.settings_mgr.set("greg_color", self.cb_g_color.currentData())
-        self.settings_mgr.set("greg_size", self.cb_g_size.currentData())
-        self.settings_mgr.set("show_greg_symbol", self.chk_g_sym.isChecked())
-        self.settings_mgr.set("show_greg", self.chk_show_g.isChecked())
-        self.settings_mgr.set("arabic_ampm", self.chk_ar_ampm.isChecked())
-        self.settings_mgr.set("time_format", self.chk_24h.isChecked())
-        self.settings_mgr.set("background_style", self.cb_bg.currentData())
-        self.settings_mgr.set("month_format", self.cb_mo_fmt.currentData())
-        self.settings_mgr.set("day_color", self.cb_d_color.currentData())
-        self.settings_mgr.set("day_display", self.cb_d_disp.currentData())
-        self.settings_mgr.set("day_on_left", self.chk_d_left.isChecked())
-        self.settings_mgr.set("days_horizontal", self.chk_d_horiz.isChecked())
-        self.settings_mgr.set("show_temp", self.chk_temp.isChecked())
-        self.settings_mgr.set("autostart", self.chk_autostart.isChecked())
+        self.settings_mgr.update("language", self.cb_lang.currentData())
+        self.settings_mgr.update("digit_style", self.cb_digit.currentData())
+        self.settings_mgr.update("clock_color", self.cb_c_color.currentData())
+        self.settings_mgr.update("clock_size", self.cb_c_size.currentData())
+        self.settings_mgr.update("show_clock", self.chk_show_clk.isChecked())
+        self.settings_mgr.update("large_time_labels", self.chk_large_lbl.isChecked())
+        self.settings_mgr.update("hijri_color", self.cb_h_color.currentData())
+        self.settings_mgr.update("hijri_size", self.cb_h_size.currentData())
+        self.settings_mgr.update("show_hijri_symbol", self.chk_h_sym.isChecked())
+        self.settings_mgr.update("show_hijri", self.chk_show_h.isChecked())
+        self.settings_mgr.update("hijri_offset", self.cb_h_adj.currentData())
+        self.settings_mgr.update("greg_color", self.cb_g_color.currentData())
+        self.settings_mgr.update("greg_size", self.cb_g_size.currentData())
+        self.settings_mgr.update("show_greg_symbol", self.chk_g_sym.isChecked())
+        self.settings_mgr.update("show_greg", self.chk_show_g.isChecked())
+        self.settings_mgr.update("arabic_ampm", self.chk_ar_ampm.isChecked())
+        self.settings_mgr.update("time_format", self.chk_24h.isChecked())
+        self.settings_mgr.update("background_style", self.cb_bg.currentData())
+        self.settings_mgr.update("month_format", self.cb_mo_fmt.currentData())
+        self.settings_mgr.update("day_color", self.cb_d_color.currentData())
+        self.settings_mgr.update("day_display", self.cb_d_disp.currentData())
+        self.settings_mgr.update("day_on_left", self.chk_d_left.isChecked())
+        self.settings_mgr.update("days_horizontal", self.chk_d_horiz.isChecked())
+        self.settings_mgr.update("show_temp", self.chk_temp.isChecked())
+        self.settings_mgr.update("autostart", self.chk_autostart.isChecked())
+        self.settings_mgr.update("prayer_notifications", self.chk_prayer_notif.isChecked())
         set_autostart(self.chk_autostart.isChecked())
-        self.settings_mgr.set("update_interval", self.cb_upd.currentData())
+        self.settings_mgr.update("update_interval", self.cb_upd.currentData())
+        self.settings_mgr.save()
         
         self.accept()
 
@@ -531,6 +514,188 @@ class MonthCalendarDialog(QDialog):
             if curr_col > 6:
                 curr_col = 0
                 curr_row += 1
+
+
+class DateConverterDialog(QDialog):
+    """تحويل التاريخ بين الميلادي والهجري والعكس."""
+
+    def __init__(self, settings_mgr, parent=None):
+        super().__init__(parent)
+        self.settings_mgr = settings_mgr
+        self.lang = settings_mgr.get("language", "ar")
+        if self.lang not in ("ar", "en"):
+            self.lang = "ar"
+        self.english = self.lang == "en"
+        self.digit_style = settings_mgr.get("digit_style", 1)
+        self.hijri_offset = settings_mgr.get("hijri_offset", 0)
+
+        self.setWindowTitle("تحويل التاريخ | Date Converter")
+        self.setMinimumWidth(440)
+        self.setLayoutDirection(
+            Qt.LayoutDirection.LeftToRight if self.english
+            else Qt.LayoutDirection.RightToLeft
+        )
+        self.init_ui()
+
+    def init_ui(self):
+        self.setStyleSheet("""
+            QDialog { background-color: #121212; color: #ffffff; font-family: 'Tajawal', sans-serif; }
+            QLabel { color: #e8e8e8; font-size: 14px; }
+            QLabel#sectionLabel { color: #8ACCC9; font-size: 15px; font-weight: bold; }
+            QLabel#resultLabel { color: #fbbf24; font-size: 16px; font-weight: bold; }
+            QLabel#noteLabel { color: #9ca3af; font-size: 11px; }
+            QLabel#fieldLabel { color: #9ca3af; font-size: 11px; }
+            QComboBox, QSpinBox, QDateEdit {
+                background-color: #000000; color: #ffffff; border: 1px solid #333333;
+                border-radius: 6px; padding: 6px; min-height: 28px; font-size: 14px;
+            }
+            QComboBox::drop-down { border: none; }
+            QPushButton {
+                background-color: #607D8B; color: #ffffff; border: none;
+                border-radius: 8px; padding: 10px; font-size: 14px; font-weight: bold;
+            }
+            QPushButton:hover { background-color: #78909C; }
+        """)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
+        title = QLabel("Date Converter" if self.english else "تحويل التاريخ")
+        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #ffffff;")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(title)
+
+        # Gregorian → Hijri
+        greg_title = QLabel(
+            "Gregorian → Hijri" if self.english else "من ميلادي إلى هجري"
+        )
+        greg_title.setObjectName("sectionLabel")
+        layout.addWidget(greg_title)
+
+        self.date_edit = QDateEdit()
+        self.date_edit.setCalendarPopup(True)
+        self.date_edit.setDisplayFormat("yyyy-MM-dd")
+        self.date_edit.setDate(QDate.currentDate())
+        layout.addWidget(self.date_edit)
+
+        self.lbl_hijri_result = QLabel("—")
+        self.lbl_hijri_result.setObjectName("resultLabel")
+        self.lbl_hijri_result.setWordWrap(True)
+        self.lbl_hijri_result.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.lbl_hijri_result)
+
+        layout.addSpacing(4)
+
+        # Hijri → Gregorian
+        hijri_title = QLabel(
+            "Hijri → Gregorian" if self.english else "من هجري إلى ميلادي"
+        )
+        hijri_title.setObjectName("sectionLabel")
+        layout.addWidget(hijri_title)
+
+        fields_layout = QHBoxLayout()
+        fields_layout.setSpacing(8)
+
+        day_layout = QVBoxLayout()
+        day_layout.addWidget(self._field_label("Day" if self.english else "اليوم"))
+        self.day_spin = QSpinBox()
+        self.day_spin.setRange(1, 30)
+        day_layout.addWidget(self.day_spin)
+        fields_layout.addLayout(day_layout)
+
+        month_layout = QVBoxLayout()
+        month_layout.addWidget(self._field_label("Month" if self.english else "الشهر"))
+        self.month_combo = QComboBox()
+        self.month_combo.addItems(
+            HIJRI_MONTH_NAMES_EN if self.english else HIJRI_MONTH_NAMES_AR
+        )
+        month_layout.addWidget(self.month_combo)
+        fields_layout.addLayout(month_layout, 1)
+
+        year_layout = QVBoxLayout()
+        year_layout.addWidget(self._field_label("Year" if self.english else "السنة"))
+        self.year_spin = QSpinBox()
+        self.year_spin.setRange(1343, 1500)
+        year_layout.addWidget(self.year_spin)
+        fields_layout.addLayout(year_layout)
+
+        layout.addLayout(fields_layout)
+
+        self.lbl_greg_result = QLabel("—")
+        self.lbl_greg_result.setObjectName("resultLabel")
+        self.lbl_greg_result.setWordWrap(True)
+        self.lbl_greg_result.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.lbl_greg_result)
+
+        note = QLabel(self._note_text())
+        note.setObjectName("noteLabel")
+        note.setWordWrap(True)
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(note)
+
+        close_button = QPushButton("Close" if self.english else "إغلاق")
+        close_button.clicked.connect(self.accept)
+        layout.addWidget(close_button)
+
+        today = datetime.date.today()
+        hy, hm, hd, _ = get_hijri_date(today, self.hijri_offset, self.lang)
+        self.day_spin.setValue(max(1, min(30, hd)))
+        self.month_combo.setCurrentIndex(max(0, min(11, hm - 1)))
+        self.year_spin.setValue(max(1343, min(1500, hy)))
+
+        self.date_edit.dateChanged.connect(self.update_gregorian_to_hijri)
+        self.day_spin.valueChanged.connect(self.update_hijri_to_gregorian)
+        self.month_combo.currentIndexChanged.connect(self.update_hijri_to_gregorian)
+        self.year_spin.valueChanged.connect(self.update_hijri_to_gregorian)
+
+        self.update_gregorian_to_hijri()
+        self.update_hijri_to_gregorian()
+
+    def _field_label(self, text):
+        label = QLabel(text)
+        label.setObjectName("fieldLabel")
+        return label
+
+    def _note_text(self):
+        if self.hijri_offset != 0:
+            sign = "+" if self.hijri_offset > 0 else ""
+            if self.english:
+                text = (f"Note: the saved Hijri adjustment ({sign}{self.hijri_offset} day) "
+                        "is applied.")
+            else:
+                text = (f"ملاحظة: يُطبَّق تعديل الهجري المحفوظ ({sign}{self.hijri_offset} يوم).")
+        else:
+            text = ("Calculated using the Umm al-Qura calendar." if self.english
+                    else "الحساب وفق تقويم أم القرى.")
+        return localize_digits(text, self.digit_style)
+
+    def update_gregorian_to_hijri(self, *args):
+        qdate = self.date_edit.date()
+        gregorian = datetime.date(qdate.year(), qdate.month(), qdate.day())
+        formatted = format_full_date(
+            gregorian, self.hijri_offset, self.digit_style, self.lang
+        )
+        prefix = "Result: " if self.english else "النتيجة: "
+        self.lbl_hijri_result.setText(
+            prefix + formatted["day_name"] + " " + formatted["hijri_formatted"]
+        )
+
+    def update_hijri_to_gregorian(self, *args):
+        hy = self.year_spin.value()
+        hm = self.month_combo.currentIndex() + 1
+        hd = self.day_spin.value()
+        gregorian = hijri_to_gregorian(hy, hm, hd, self.hijri_offset)
+        if gregorian is None:
+            self.lbl_greg_result.setText(
+                "Invalid Hijri date" if self.english else "تاريخ هجري غير صالح"
+            )
+            return
+        formatted = format_full_date(gregorian, 0, self.digit_style, self.lang)
+        prefix = "Result: " if self.english else "النتيجة: "
+        self.lbl_greg_result.setText(
+            prefix + formatted["day_name"] + " " + formatted["greg_formatted"]
+        )
 
 
 class TimerManager(QObject):
@@ -879,9 +1044,14 @@ class ClockWidget(QWidget):
         if event.buttons() == Qt.MouseButton.LeftButton:
             new_pos = event.globalPosition().toPoint() - self.drag_position
             self.move(new_pos)
-            self.settings_mgr.set("pos_x", new_pos.x())
-            self.settings_mgr.set("pos_y", new_pos.y())
+            self.settings_mgr.update("pos_x", new_pos.x())
+            self.settings_mgr.update("pos_y", new_pos.y())
             event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.save_position()
+        super().mouseReleaseEvent(event)
 
     def restore_position(self):
         px = self.settings_mgr.get("pos_x", -1)
@@ -984,9 +1154,14 @@ class PrayerWidget(QWidget):
         if event.buttons() == Qt.MouseButton.LeftButton:
             new_pos = event.globalPosition().toPoint() - self.drag_position
             self.move(new_pos)
-            self.settings_mgr.set("prayer_pos_x", new_pos.x())
-            self.settings_mgr.set("prayer_pos_y", new_pos.y())
+            self.settings_mgr.update("prayer_pos_x", new_pos.x())
+            self.settings_mgr.update("prayer_pos_y", new_pos.y())
             event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.save_position()
+        super().mouseReleaseEvent(event)
 
     def restore_position(self):
         px = self.settings_mgr.get("prayer_pos_x", -1)
@@ -1038,6 +1213,7 @@ class AppManager(QObject):
         self.prayer_widget.customContextMenuRequested.connect(self.show_context_menu)
 
         self.current_date = None
+        self.last_notified_prayer = None
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_tick)
@@ -1092,6 +1268,10 @@ class AppManager(QObject):
         act_calendar.triggered.connect(self.show_month_calendar)
         tray_menu.addAction(act_calendar)
 
+        act_converter = QAction("📅 تحويل التاريخ", self)
+        act_converter.triggered.connect(self.show_date_converter)
+        tray_menu.addAction(act_converter)
+
         act_timer = QAction("⏰ مؤقت العد التنازلي", self)
         act_timer.triggered.connect(self.show_timer_dialog)
         tray_menu.addAction(act_timer)
@@ -1127,6 +1307,10 @@ class AppManager(QObject):
         act_calendar = QAction("📅  تقويم الشهر", self)
         act_calendar.triggered.connect(self.show_month_calendar)
         menu.addAction(act_calendar)
+
+        act_converter = QAction("📅  تحويل التاريخ", self)
+        act_converter.triggered.connect(self.show_date_converter)
+        menu.addAction(act_converter)
 
         act_timer = QAction("⏰  مؤقت العد التنازلي", self)
         act_timer.triggered.connect(self.show_timer_dialog)
@@ -1202,6 +1386,10 @@ class AppManager(QObject):
 
     def show_month_calendar(self):
         dlg = MonthCalendarDialog(self.settings_mgr, self.clock_widget)
+        dlg.exec()
+
+    def show_date_converter(self):
+        dlg = DateConverterDialog(self.settings_mgr, self.clock_widget)
         dlg.exec()
 
     def show_timer_dialog(self):
@@ -1488,10 +1676,9 @@ class AppManager(QObject):
             self.clock_widget.lbl_temp.setText(localize_digits(saved_temp, digit_style))
 
         day_left = self.settings_mgr.get("day_on_left", True)
-        self.clock_widget.top_layout.removeItem(self.clock_widget.top_layout.itemAt(1))
         
         while self.clock_widget.top_layout.count():
-            item = self.clock_widget.top_layout.takeAt(0)
+            self.clock_widget.top_layout.takeAt(0)
             
         if not day_left:
             self.clock_widget.top_layout.addLayout(self.clock_widget.right_layout)
@@ -1541,7 +1728,6 @@ class AppManager(QObject):
             if not time_fmt and not isinstance(t_float, str):
                 h = int(t_float)
                 m = int((t_float - h) * 60)
-                is_pm = h >= 12
                 if h > 12: h -= 12
                 if h == 0: h = 12
                 time_str = f"{h}:{m:02d}"
@@ -1609,6 +1795,44 @@ class AppManager(QObject):
                 self.prayer_widget.lbl_next_prayer.setStyleSheet("font-size: 28px; font-weight: bold; color: #f6c845; font-family: 'Tajawal';")
             else:
                 self.prayer_widget.lbl_next_prayer.setText("")
+
+        self.notify_prayer_if_due(times, now)
+
+    def notify_prayer_if_due(self, times, now):
+        if not self.settings_mgr.get("prayer_notifications", False):
+            return
+        key = due_prayer_key(times, now.hour, now.minute)
+        if key is None:
+            return
+        notification_key = f"{now.date().isoformat()}|{key}|{now.hour}:{now.minute}"
+        if notification_key == self.last_notified_prayer:
+            return
+        self.last_notified_prayer = notification_key
+
+        prayer_names = {
+            "Fajr": ("الفجر", "Fajr"),
+            "Dhuhr": ("الظهر", "Dhuhr"),
+            "Asr": ("العصر", "Asr"),
+            "Maghrib": ("المغرب", "Maghrib"),
+            "Isha": ("العشاء", "Isha"),
+        }
+        arabic_name, english_name = prayer_names[key]
+        if str(self.settings_mgr.get("language", "ar")) == "en":
+            title = f"It's time for {english_name} prayer"
+            body = "Open the app to view today's prayer times."
+        else:
+            title = f"حان وقت صلاة {arabic_name}"
+            body = "اضغط على أيقونة التطبيق لعرض مواقيت الصلاة."
+        if hasattr(self, "tray_icon") and self.tray_icon:
+            self.tray_icon.showMessage(
+                title, body, QSystemTrayIcon.MessageIcon.Information, 10000
+            )
+        try:
+            winsound.PlaySound(
+                "SystemAsterisk", winsound.SND_ALIAS | winsound.SND_ASYNC
+            )
+        except Exception:
+            pass
 
     def quit_app(self):
         self.clock_widget.save_position()

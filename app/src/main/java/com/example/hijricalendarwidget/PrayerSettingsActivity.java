@@ -1,9 +1,12 @@
 package com.example.hijricalendarwidget;
 
 import android.appwidget.AppWidgetManager;
+import android.Manifest;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.Spinner;
@@ -11,13 +14,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import org.json.JSONObject;
 
 public class PrayerSettingsActivity extends AppCompatActivity {
 
     private Spinner spinnerLayoutMode, spinnerBgType, spinnerHighlightColor, spinnerTextColor, spinnerPrayerTextSize, spinnerPrayerTimeColor, spinnerWidgetLang, spinnerCalcMethod, spinnerAsrJuristic;
     private SwitchCompat switchShowClock, switchShowShuruq, switchShowRemaining, switchShowTimes, switchShowNextOnly,
-            switchShowRemainingOnly;
+            switchShowRemainingOnly, switchPrayerNotifications;
     private static final String PREFS_NAME = "HijriWidgetPrefs";
 
     private final String[] layoutModes = { "Horizontal (أفقي)", "Vertical (عمودي)" };
@@ -55,6 +60,16 @@ public class PrayerSettingsActivity extends AppCompatActivity {
         findViewById(R.id.btn_sync_gps).setOnClickListener(v -> {
             checkPermissionAndSyncLocation();
         });
+
+        switchPrayerNotifications.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(this,
+                            Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this,
+                        new String[] { Manifest.permission.POST_NOTIFICATIONS }, 101);
+            }
+        });
     }
 
     private void initViews() {
@@ -71,6 +86,7 @@ public class PrayerSettingsActivity extends AppCompatActivity {
         switchShowTimes = findViewById(R.id.switch_show_times);
         switchShowNextOnly = findViewById(R.id.switch_show_next_only);
         switchShowRemainingOnly = findViewById(R.id.switch_show_remaining_only);
+        switchPrayerNotifications = findViewById(R.id.switch_prayer_notifications);
         spinnerWidgetLang = findViewById(R.id.spinner_widget_lang);
         spinnerCalcMethod = findViewById(R.id.spinner_calc_method);
         spinnerAsrJuristic = findViewById(R.id.spinner_asr_juristic);
@@ -177,6 +193,8 @@ public class PrayerSettingsActivity extends AppCompatActivity {
         switchShowTimes.setChecked(prefs.getBoolean("prayer_show_times", true));
         switchShowNextOnly.setChecked(prefs.getBoolean("prayer_show_next_only", false));
         switchShowRemainingOnly.setChecked(prefs.getBoolean("prayer_show_remaining_only", false));
+        switchPrayerNotifications.setChecked(
+                prefs.getBoolean(PrayerNotificationScheduler.PREF_ENABLED, false));
         String wLang = prefs.getString("prayer_widget_lang", "ar");
         int langPos = wLang.equals("en") ? 1 : 0;
         spinnerWidgetLang.setSelection(langPos);
@@ -224,6 +242,7 @@ public class PrayerSettingsActivity extends AppCompatActivity {
             switchShowTimes.setText("عرض الأوقات");
             switchShowNextOnly.setText("الصلاة القادمة فقط");
             switchShowRemainingOnly.setText("عرض العد التنازلي فقط");
+            switchPrayerNotifications.setText("تنبيهات مواقيت الصلاة");
             ((android.widget.TextView) findViewById(R.id.lbl_widget_lang)).setText("لغة الويدجت");
             ((android.widget.TextView) findViewById(R.id.lbl_calc_method)).setText("طريقة الحساب");
             ((android.widget.TextView) findViewById(R.id.lbl_asr_juristic)).setText("مذهب العصر");
@@ -237,6 +256,7 @@ public class PrayerSettingsActivity extends AppCompatActivity {
             switchShowTimes.setText("Show Prayer Times");
             switchShowNextOnly.setText("Next Prayer Only");
             switchShowRemainingOnly.setText("Remaining Time Only");
+            switchPrayerNotifications.setText("Prayer Time Notifications");
             ((android.widget.TextView) findViewById(R.id.lbl_widget_lang)).setText("Widget Language");
             ((android.widget.TextView) findViewById(R.id.lbl_calc_method)).setText("Calculation Method");
             ((android.widget.TextView) findViewById(R.id.lbl_asr_juristic)).setText("Asr Madhab");
@@ -295,6 +315,18 @@ public class PrayerSettingsActivity extends AppCompatActivity {
         editor.putBoolean("prayer_show_times", switchShowTimes.isChecked());
         editor.putBoolean("prayer_show_next_only", switchShowNextOnly.isChecked());
         editor.putBoolean("prayer_show_remaining_only", switchShowRemainingOnly.isChecked());
+        boolean notificationsEnabled = switchPrayerNotifications.isChecked();
+        if (notificationsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this,
+                        Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            notificationsEnabled = false;
+            switchPrayerNotifications.setChecked(false);
+            Toast.makeText(this,
+                    "الإشعارات غير مسموحة؛ اسمح بها من إعدادات التطبيق",
+                    Toast.LENGTH_LONG).show();
+        }
+        editor.putBoolean(PrayerNotificationScheduler.PREF_ENABLED, notificationsEnabled);
         int langPos = spinnerWidgetLang.getSelectedItemPosition();
         String wLang = (langPos == 1) ? "en" : "ar";
         editor.putString("prayer_widget_lang", wLang);
@@ -303,6 +335,11 @@ public class PrayerSettingsActivity extends AppCompatActivity {
         editor.putInt("prayer_asr_juristic", spinnerAsrJuristic.getSelectedItemPosition());
 
         editor.commit();
+        if (notificationsEnabled) {
+            PrayerNotificationScheduler.schedule(this);
+        } else {
+            PrayerNotificationScheduler.cancel(this);
+        }
         triggerLocalWidgetUpdate(); // Update UI immediately
         updateWidgetNow(); // Refresh data in background
         Toast.makeText(this, "تم الحفظ! ✅ Settings Saved", Toast.LENGTH_SHORT).show();
@@ -335,6 +372,17 @@ public class PrayerSettingsActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 101) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                switchPrayerNotifications.setChecked(false);
+                Toast.makeText(this,
+                        "لتفعيل تنبيهات الصلاة اسمح بالإشعارات من إعدادات الهاتف",
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if (requestCode == 100 && grantResults.length > 0
                 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             syncLocation();

@@ -139,6 +139,14 @@
             android:layout_height="wrap_content" 
             android:text="Remaining Time Only / عرض العد التنازلي فقط" 
             android:textColor="#FFFFFF" 
+            android:layout_marginBottom="12dp"/>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_prayer_notifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Prayer Notifications / تنبيهات مواقيت الصلاة"
+            android:textColor="#FFFFFF"
             android:layout_marginBottom="24dp"/>
 
         <androidx.appcompat.widget.AppCompatButton android:background="@drawable/bg_rounded_btn" android:id="@+id/btn_sync_gps" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="50dp" android:text="Refresh Location / تحديث الموقع" android:backgroundTint="#FF5722" android:layout_marginBottom="12dp"/>

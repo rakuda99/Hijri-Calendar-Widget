@@ -3,7 +3,6 @@ package com.example.hijricalendarwidget;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -44,7 +43,7 @@ public class LocationService {
 
     /**
      * Checks the current location against the cached coordinates. When the device has moved
-     * more than 3 km with acceptable accuracy, the prayer cache is invalidated, prayer times
+     * more than 5 km with acceptable accuracy, the prayer cache is invalidated, prayer times
      * are recalculated, and all widgets are refreshed.
      */
     public static void checkLocationAndUpdate(final Context context,
@@ -108,6 +107,9 @@ public class LocationService {
 
         Runnable timeoutRunnable = () -> {
             if (!finish(hasFinished, handler)) return;
+            try {
+                locationManager.removeUpdates(listener);
+            } catch (Exception ignored) { }
             if (lastKnown != null) {
                 // Widget taps run without a foreground process, so a fresh fix may never
                 // arrive. A last known fix is good enough to refresh the city.
@@ -178,15 +180,16 @@ public class LocationService {
         final float accuracy = location.getAccuracy();
 
         new Thread(() -> {
-            SharedPreferences prefs = context.getSharedPreferences("HijriWidgetPrefs",
-                    Context.MODE_PRIVATE);
             double cachedLat = CacheManager.getCacheLat(context);
             double cachedLon = CacheManager.getCacheLon(context);
             String cachedCity = CacheManager.getCacheCity(context);
             String previousJson = CacheManager.getCachedPrayerJson(context);
 
-            String resolvedCity = resolveCityName(context, lat, lon);
-            String city = (resolvedCity != null && !resolvedCity.isEmpty()) ? resolvedCity : cachedCity;
+            // Reverse-geocode only when the city is missing or we moved more than 5 km
+            // from the coordinates where the current city was resolved. Within the same
+            // area the cached city name is reused without any network request.
+            String city = resolveCityForLocation(context, lat, lon);
+            String resolvedCity = city;
 
             float distanceKm = 0f;
             if (cachedLat != 0f || cachedLon != 0f) {
@@ -211,7 +214,7 @@ public class LocationService {
                 if (city != null && !city.isEmpty() && !city.equals(cachedCity)) {
                     // City resolution is independent of the fix quality; persist it alone so the
                     // widget can show the right name without touching prayer times.
-                    CacheManager.saveCity(context, city);
+                    CacheManager.saveResolvedCity(context, city, lat, lon);
                     Log.i(TAG, "Resolved city saved without recalculation: " + city);
                     final String resolvedForCallback = city;
                     new Handler(Looper.getMainLooper()).post(() -> {
@@ -266,28 +269,13 @@ public class LocationService {
             CacheManager.invalidatePrayerCache(context);
 
             try {
-                java.util.Calendar cal = java.util.Calendar.getInstance();
-                final int year = cal.get(java.util.Calendar.YEAR);
-                final int month = cal.get(java.util.Calendar.MONTH) + 1;
-                final int day = cal.get(java.util.Calendar.DAY_OF_MONTH);
-
-                int methodIdx = prefs.getInt("prayer_calc_method", 0);
-                int asrIdx = prefs.getInt("prayer_asr_juristic", 0);
-                final PrayerService.CalcMethod method = PrayerService.INSTANCE.fromLegacyIndex(methodIdx);
-                final com.batoulapps.adhan2.Madhab madhab =
-                        (asrIdx == 1)
-                                ? com.batoulapps.adhan2.Madhab.HANAFI
-                                : com.batoulapps.adhan2.Madhab.SHAFI;
-
-                final String finalCity = (city != null && !city.isEmpty()) ? city : "Riyadh";
+                final String finalCity = (city != null && !city.isEmpty())
+                        ? city : PrayerUtils.DEFAULT_CITY;
                 final float finalDistanceKm = distanceKm;
                 final String previousCity = cachedCity;
 
-                Log.i(TAG, "Adhan recalculation: lat=" + lat + " lon=" + lon
-                        + " method=" + method + " year=" + year + " month=" + month + " day=" + day);
-                PrayerService.PrayerTimesResult result = PrayerService.INSTANCE.calculate(
-                        lat, lon, year, month, day, method, madhab);
-                String json = buildPrayerJson(result);
+                String json = PrayerUtils.buildTimingsJson(
+                        PrayerUtils.calculateToday(context, lat, lon)).toString();
 
                 CacheManager.savePrayerCache(context, finalCity, lat, lon, json);
                 CacheManager.touchWidgetUpdate(context);
@@ -336,28 +324,29 @@ public class LocationService {
         return null;
     }
 
-    private static String buildPrayerJson(PrayerService.PrayerTimesResult result) {
-        // PrayerUtils.getDynamicTimings() expects capitalized keys: Fajr, Sunrise, Dhuhr,
-        // Asr, Maghrib, Isha (HH:mm strings).
-        try {
-            org.json.JSONObject json = new org.json.JSONObject();
-            json.put("Fajr", formatTime(result.getFajrMs()));
-            json.put("Sunrise", formatTime(result.getSunriseMs()));
-            json.put("Dhuhr", formatTime(result.getDhuhrMs()));
-            json.put("Asr", formatTime(result.getAsrMs()));
-            json.put("Maghrib", formatTime(result.getMaghribMs()));
-            json.put("Isha", formatTime(result.getIshaMs()));
-            return json.toString();
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "{}";
+    /**
+     * Returns the city name for the supplied location. Reverse geocoding runs only when
+     * the city is missing or the location moved more than {@link #MAX_DISTANCE_KM} from
+     * the coordinates at which the city was last resolved. If geocoding fails (for
+     * example while offline), the previous city name is kept and the next update retries.
+     * Callers must invoke this from a background thread.
+     */
+    public static synchronized String resolveCityForLocation(Context context, double lat, double lon) {
+        String cachedCity = CacheManager.getCacheCity(context);
+        if (!CacheManager.needsCityResolution(context, lat, lon)
+                && cachedCity != null && !cachedCity.isEmpty()) {
+            Log.d(TAG, "City geocoding skipped; cached city still applies: " + cachedCity);
+            return cachedCity;
         }
-    }
-
-    private static String formatTime(long utcEpochMs) {
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("HH:mm", Locale.US);
-        sdf.setTimeZone(java.util.TimeZone.getDefault());
-        return sdf.format(utcEpochMs);
+        Log.i(TAG, "Reverse geocoding location " + lat + "," + lon);
+        String resolved = resolveCityName(context, lat, lon);
+        if (resolved != null && !resolved.isEmpty()) {
+            CacheManager.saveResolvedCity(context, resolved, lat, lon);
+            Log.i(TAG, "Resolved city: " + cachedCity + " -> " + resolved);
+            return resolved;
+        }
+        Log.w(TAG, "Reverse geocoding failed; keeping cached city: " + cachedCity);
+        return cachedCity;
     }
 
     // Prevent instantiation

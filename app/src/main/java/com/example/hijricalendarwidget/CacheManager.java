@@ -6,7 +6,7 @@ import android.location.Location;
 
 /**
  * Central prayer cache manager. Cache holds date, city, coordinates, prayer JSON, and sync
- * timestamps. A cache entry is valid only when the date, city, and coordinates (within 3 km)
+ * timestamps. A cache entry is valid only when the date, city, and coordinates (within 5 km)
  * all match the current values.
  */
 public class CacheManager {
@@ -24,6 +24,9 @@ public class CacheManager {
     public static final String KEY_LAST_LAT = "last_lat";
     public static final String KEY_LAST_LON = "last_lon";
     public static final String KEY_PRAYER_JSON = "prayer_times_json";
+    /** Coordinates at which the cached city name was last resolved by reverse geocoding. */
+    public static final String KEY_CITY_LAT = "city_resolved_lat";
+    public static final String KEY_CITY_LON = "city_resolved_lon";
     private static final String KEY_LAST_PRAYER_UPDATE_MS = "prayer_last_prayer_update_ms";
     private static final String KEY_LAST_LOCATION_UPDATE_MS = "prayer_last_location_update_ms";
     private static final String KEY_LAST_WIDGET_UPDATE_MS = "prayer_last_widget_update_ms";
@@ -44,7 +47,7 @@ public class CacheManager {
 
     /**
      * Returns true when the cached prayer data is valid for the given date, city, and coordinates.
-     * Valid when: date matches today AND city matches AND haversine distance <= 3 km.
+     * Valid when: date matches today AND city matches AND haversine distance <= 5 km.
      */
     public static boolean isPrayerCacheValid(Context context, double lat, double lon, String city) {
         SharedPreferences p = prefs(context);
@@ -78,9 +81,11 @@ public class CacheManager {
 
     /** Clears the entire prayer cache. Last known coordinates are kept as a fallback. */
     public static void invalidatePrayerCache(Context context) {
+        // Keep the resolved city name and its coordinates: the widget should keep showing a
+        // real city until the new location is reverse-geocoded, and the stored coordinates
+        // let the next update detect that the city needs to be resolved again.
         prefs(context).edit()
                 .remove(KEY_CACHE_DATE)
-                .remove(KEY_CACHE_CITY)
                 .remove(KEY_CACHE_LAT)
                 .remove(KEY_CACHE_LON)
                 .remove(KEY_PRAYER_JSON)
@@ -113,6 +118,37 @@ public class CacheManager {
                 .putString(KEY_PRAYER_CITY, city)
                 .apply();
         android.util.Log.d("CityDebug", "saveCity: " + city);
+    }
+
+    /** Persists a city resolved for a specific location together with that location. */
+    public static void saveResolvedCity(Context context, String city, double lat, double lon) {
+        if (city == null || city.isEmpty()) return;
+        prefs(context).edit()
+                .putString(KEY_CACHE_CITY, city)
+                .putString(KEY_PRAYER_CITY, city)
+                .putFloat(KEY_CITY_LAT, (float) lat)
+                .putFloat(KEY_CITY_LON, (float) lon)
+                .apply();
+        android.util.Log.d("CityDebug", "saveResolvedCity: " + city + " at " + lat + "," + lon);
+    }
+
+    /**
+     * True when the city name is missing or the location has moved more than
+     * {@link #MAX_DISTANCE_KM} from the coordinates at which the city was resolved.
+     */
+    public static boolean needsCityResolution(Context context, double lat, double lon) {
+        SharedPreferences p = prefs(context);
+        String city = p.getString(KEY_CACHE_CITY, null);
+        if (city == null || city.isEmpty()) {
+            return true;
+        }
+        float cityLat = p.getFloat(KEY_CITY_LAT, 0f);
+        float cityLon = p.getFloat(KEY_CITY_LON, 0f);
+        if (cityLat == 0f && cityLon == 0f) {
+            // Existing installs have no resolution coordinates yet: resolve once.
+            return true;
+        }
+        return haversineDistanceKm(cityLat, cityLon, lat, lon) > MAX_DISTANCE_KM;
     }
 
     /**
@@ -149,13 +185,19 @@ public class CacheManager {
     public static void savePrayerCache(Context context, String city, double lat,
                                        double lon, String json) {
         long now = System.currentTimeMillis();
-        prefs(context).edit()
+        SharedPreferences p = prefs(context);
+        // Never erase a known city because a caller had no city to pass.
+        String effectiveCity = city;
+        if (effectiveCity == null || effectiveCity.isEmpty()) {
+            effectiveCity = p.getString(KEY_CACHE_CITY, null);
+        }
+        p.edit()
                 .putString(KEY_CACHE_DATE, todayCacheKey())
-                .putString(KEY_CACHE_CITY, city)
+                .putString(KEY_CACHE_CITY, effectiveCity)
                 .putFloat(KEY_CACHE_LAT, (float) lat)
                 .putFloat(KEY_CACHE_LON, (float) lon)
                 .putString(KEY_PRAYER_JSON, json)
-                .putString(KEY_PRAYER_CITY, city)
+                .putString(KEY_PRAYER_CITY, effectiveCity)
                 .putFloat(KEY_LAST_LAT, (float) lat)
                 .putFloat(KEY_LAST_LON, (float) lon)
                 .putLong(KEY_LAST_PRAYER_UPDATE_MS, now)
