@@ -128,7 +128,7 @@ class SettingsDialog(QDialog):
         self.setStyleSheet("""
             QDialog { background-color: #121212; color: #ffffff; font-family: 'Tajawal', sans-serif; }
             QLabel { color: #f0f0f0; font-size: 14px; font-weight: bold; }
-            QComboBox { background-color: #000000; color: #ffffff; border: 1px solid #333; border-radius: 6px; padding: 5px; min-height: 30px; font-size: 14px; }
+            QComboBox, QSpinBox { background-color: #000000; color: #ffffff; border: 1px solid #333; border-radius: 6px; padding: 5px; min-height: 30px; font-size: 14px; }
             QComboBox::drop-down { border: none; }
             QPushButton { background-color: #4CAF50; color: white; border: none; border-radius: 8px; padding: 12px; font-size: 16px; font-weight: bold; }
             QPushButton:hover { background-color: #45a049; }
@@ -240,6 +240,30 @@ class SettingsDialog(QDialog):
         self.chk_24h = add_toggle("Use 24-Hour / نظام 24 ساعة", "time_format", False)
         
         self.cb_bg = add_combo("Background / الخلفية", [("شفاف", "transparent"), ("بطاقة معتمة", "solid")], "background_style", "transparent")
+
+        size_row = QHBoxLayout()
+        w_col = QVBoxLayout()
+        w_col.addWidget(QLabel("Clock Widget Width / عرض المستطيل العلوي"))
+        self.spin_clock_w = QSpinBox()
+        self.spin_clock_w.setRange(0, 1200)
+        self.spin_clock_w.setSingleStep(10)
+        self.spin_clock_w.setSuffix(" px")
+        self.spin_clock_w.setSpecialValueText("تلقائي")
+        self.spin_clock_w.setValue(int(self.settings_mgr.get("clock_widget_width", 0) or 0))
+        w_col.addWidget(self.spin_clock_w)
+        size_row.addLayout(w_col)
+        h_col = QVBoxLayout()
+        h_col.addWidget(QLabel("Clock Widget Height / ارتفاع المستطيل العلوي"))
+        self.spin_clock_h = QSpinBox()
+        self.spin_clock_h.setRange(0, 800)
+        self.spin_clock_h.setSingleStep(10)
+        self.spin_clock_h.setSuffix(" px")
+        self.spin_clock_h.setSpecialValueText("تلقائي")
+        self.spin_clock_h.setValue(int(self.settings_mgr.get("clock_widget_height", 0) or 0))
+        h_col.addWidget(self.spin_clock_h)
+        size_row.addLayout(h_col)
+        layout.addLayout(size_row)
+
         self.cb_mo_fmt = add_combo("Month Format / تنسيق الشهر", [("اليوم ورقم الشهر", "num"), ("اسم الشهر", "name")], "month_format", "num")
         self.cb_d_color = add_combo("Day Color / لون اليوم", colors, "day_color", "#ffffff")
         self.cb_d_disp = add_combo("Day Display / عرض اليوم", [("Arabic Only / عربي فقط", "ar"), ("English Only", "en")], "day_display", "ar")
@@ -322,6 +346,8 @@ class SettingsDialog(QDialog):
         self.settings_mgr.update("arabic_ampm", self.chk_ar_ampm.isChecked())
         self.settings_mgr.update("time_format", self.chk_24h.isChecked())
         self.settings_mgr.update("background_style", self.cb_bg.currentData())
+        self.settings_mgr.update("clock_widget_width", self.spin_clock_w.value())
+        self.settings_mgr.update("clock_widget_height", self.spin_clock_h.value())
         self.settings_mgr.update("month_format", self.cb_mo_fmt.currentData())
         self.settings_mgr.update("day_color", self.cb_d_color.currentData())
         self.settings_mgr.update("day_display", self.cb_d_disp.currentData())
@@ -1141,6 +1167,21 @@ class PrayerWidget(QWidget):
         main_layout.addWidget(self.card)
         self.setFixedSize(500, 170)
 
+    def fit_to_content(self):
+        """Widen the widget when the chosen font size would clip prayer names."""
+        required = 0
+        for data in self.prayer_labels.values():
+            name = data["name"]
+            time_lbl = data["time"]
+            name.ensurePolished()
+            time_lbl.ensurePolished()
+            required += max(name.sizeHint().width(), time_lbl.sizeHint().width()) + 20
+        required += self.prayer_cards_layout.spacing() * (len(self.prayer_labels) - 1)
+        required += 20  # left + right margins of the card
+        target_w = max(500, required + 6)
+        if self.width() != target_w:
+            self.setFixedSize(target_w, self.height())
+
     def showEvent(self, event):
         super().showEvent(event)
         send_to_desktop_bottom(self.winId())
@@ -1656,8 +1697,14 @@ class AppManager(QObject):
         # Sizes are mathematically calibrated to accommodate the longest month names
         # (e.g. جمادى الآخرة, ذو القعدة, ذو الحجة, Jumada al-Thani)
         max_date_size = max(h_size_val, g_size_val)
-        widget_w = {1: 520, 2: 580, 3: 660}.get(max_date_size, 580)
-        widget_h = {1: 235, 2: 255, 3: 280}.get(max(c_size_val, max_date_size), 255)
+        auto_w = {1: 520, 2: 580, 3: 660}.get(max_date_size, 580)
+        auto_h = {1: 235, 2: 255, 3: 280}.get(max(c_size_val, max_date_size), 255)
+        custom_w = int(self.settings_mgr.get("clock_widget_width", 0) or 0)
+        custom_h = int(self.settings_mgr.get("clock_widget_height", 0) or 0)
+        widget_w = custom_w if custom_w > 0 else auto_w
+        widget_h = custom_h if custom_h > 0 else auto_h
+        widget_w = max(380, widget_w)
+        widget_h = max(190, widget_h)
         self.clock_widget.setFixedSize(widget_w, widget_h)
 
         d_color = self.settings_mgr.get("day_color", "#ffffff")
@@ -1796,6 +1843,7 @@ class AppManager(QObject):
             else:
                 self.prayer_widget.lbl_next_prayer.setText("")
 
+        self.prayer_widget.fit_to_content()
         self.notify_prayer_if_due(times, now)
 
     def notify_prayer_if_due(self, times, now):
