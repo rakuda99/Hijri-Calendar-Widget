@@ -1741,12 +1741,12 @@ class AppManager(QObject):
             self.prayer_widget.prayer_labels[p_key]["time"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #ffffff; font-family: 'Tajawal';")
 
             if not isinstance(t_float, str) and not (isinstance(t_float, float) and (t_float != t_float)):
-                p_mins = int(t_float * 60)
+                p_mins = int(round(t_float * 60))
                 
-                # Check for active prayer based on user's new rule (-5 to +15 mins)
+                # Active window: 5 minutes before to 20 minutes after the adhan.
                 diff_to_adhan = p_mins - current_minutes
                 
-                if -15 <= diff_to_adhan <= 5:
+                if -20 <= diff_to_adhan <= 5:
                     active_prayer_key = p_key
                     active_prayer_name = p_name
                     
@@ -1759,14 +1759,14 @@ class AppManager(QObject):
             # next is Fajr tomorrow
             t_fajr = times.get("Fajr", 0)
             if not isinstance(t_fajr, str):
-                fajr_mins = int(t_fajr * 60) + (24*60)
+                fajr_mins = int(round(t_fajr * 60)) + (24*60)
                 next_prayer_diff = fajr_mins - current_minutes
                 next_prayer_name = "الفجر"
 
         # Apply styles
         for p_key, data in self.prayer_widget.prayer_labels.items():
             if p_key == active_prayer_key:
-                # Highlight during the active window (-5 to +15)
+                # Highlight during the active window (-5 to +20)
                 # Active prayer is red; the upcoming prayer below stays gold.
                 data["frame"].setStyleSheet(f"QFrame#prayer_{p_key} {{ background-color: #E53935; border: none; border-radius: 12px; }}")
                 data["name"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #FFFFFF; font-family: \'Tajawal\';")
