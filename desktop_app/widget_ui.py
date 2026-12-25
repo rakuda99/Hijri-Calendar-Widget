@@ -1767,10 +1767,10 @@ class AppManager(QObject):
         for p_key, data in self.prayer_widget.prayer_labels.items():
             if p_key == active_prayer_key:
                 # Highlight during the active window (-5 to +15)
-                # Let's use Red for active like the user said "تحوله بي لون مختلف"
-                data["frame"].setStyleSheet(f"QFrame#prayer_{p_key} {{ background-color: #f6c845; border: none; border-radius: 12px; }}")
-                data["name"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #000000; font-family: \'Tajawal\';")
-                data["time"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #000000; font-family: \'Tajawal\';")
+                # Active prayer is red; the upcoming prayer below stays gold.
+                data["frame"].setStyleSheet(f"QFrame#prayer_{p_key} {{ background-color: #E53935; border: none; border-radius: 12px; }}")
+                data["name"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #FFFFFF; font-family: \'Tajawal\';")
+                data["time"].setStyleSheet(f"font-size: {lbl_size}; font-weight: bold; color: #FFFFFF; font-family: \'Tajawal\';")
             elif p_key == next_prayer_name or (next_prayer_name == "الفجر" and p_key == "Fajr") or ((next_prayer_name == "الظهر" or next_prayer_name == "الجمعة") and p_key == "Dhuhr") or (next_prayer_name == "العصر" and p_key == "Asr") or (next_prayer_name == "المغرب" and p_key == "Maghrib") or (next_prayer_name == "العشاء" and p_key == "Isha"):
                 # Highlight next prayer in Yellow (#fbbf24) like the screenshot
                 data["frame"].setStyleSheet(f"QFrame#prayer_{p_key} {{ background-color: #f6c845; border: none; border-radius: 12px; }}")
@@ -1781,7 +1781,7 @@ class AppManager(QObject):
 
         if active_prayer_key:
             self.prayer_widget.lbl_next_prayer.setText(f"صلاة {active_prayer_name} الآن")
-            self.prayer_widget.lbl_next_prayer.setStyleSheet("font-size: 28px; font-weight: bold; color: #f6c845; font-family: 'Tajawal';")
+            self.prayer_widget.lbl_next_prayer.setStyleSheet("font-size: 28px; font-weight: bold; color: #E53935; font-family: 'Tajawal';")
         else:
             if next_prayer_diff < 9999:
                 hrs = next_prayer_diff // 60
