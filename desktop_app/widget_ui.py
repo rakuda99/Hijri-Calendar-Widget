@@ -1836,10 +1836,26 @@ class AppManager(QObject):
             if next_prayer_diff < 9999:
                 hrs = next_prayer_diff // 60
                 mins = next_prayer_diff % 60
-                rem_str = ""
+                parts = []
                 if hrs > 0:
-                    rem_str += f"{hrs} ساعة و "
-                rem_str += f"{mins} دقيقة"
+                    if hrs == 1:
+                        parts.append("ساعة")
+                    elif hrs == 2:
+                        parts.append("ساعتان")
+                    elif 3 <= hrs <= 10:
+                        parts.append(f"{hrs} ساعات")
+                    else:
+                        parts.append(f"{hrs} ساعة")
+                if mins > 0:
+                    if mins == 1:
+                        parts.append("دقيقة")
+                    elif mins == 2:
+                        parts.append("دقيقتان")
+                    elif 3 <= mins <= 10:
+                        parts.append(f"{mins} دقائق")
+                    else:
+                        parts.append(f"{mins} دقيقة")
+                rem_str = " و ".join(parts) if parts else "0 دقيقة"
                 
                 self.prayer_widget.lbl_next_prayer.setText(localize_digits(f"بقي: {rem_str}", digit_style))
                 self.prayer_widget.lbl_next_prayer.setStyleSheet("font-size: 28px; font-weight: bold; color: #f6c845; font-family: 'Tajawal';")
