@@ -1771,6 +1771,9 @@ class AppManager(QObject):
         lbl_size = "26px" if large_labels else "22px"
 
         for p_key, p_name in prayers_order:
+            # Keep the displayed name in sync with the current day (Friday uses
+            # "الجمعة" for Dhuhr; every other day uses "الظهر").
+            self.prayer_widget.prayer_labels[p_key]["name"].setText(p_name)
             t_float = times.get(p_key, 0)
             if not time_fmt and not isinstance(t_float, str):
                 h = int(t_float)
