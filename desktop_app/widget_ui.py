@@ -1750,7 +1750,10 @@ class AppManager(QObject):
         time_fmt = self.settings_mgr.get("time_format", False)
 
         self.pray_times_calculator.calc_method = method_id
-        self.pray_times_calculator.asr_juristic = self.settings_mgr.get("asr_madhab", PrayTimes.SHAFII)
+        # Use the documented Asr setting (0 = Shafii/Maliki/Hanbali, 1 = Hanafi).
+        # The old hidden "asr_madhab" key could be stale and made desktop Asr differ
+        # from the Android widget's default calculation.
+        self.pray_times_calculator.asr_juristic = self.settings_mgr.get("asr_juristic", PrayTimes.SHAFII)
         times = self.pray_times_calculator.get_times(today, lat, lng)
 
         now = datetime.datetime.now()
